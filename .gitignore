@@ -1,0 +1,67 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.pyd
+*.so
+
+# Virtual environments
+.venv/
+venv/
+env/
+
+# Build and packaging
+build/
+dist/
+*.egg-info/
+.eggs/
+
+# Test and coverage
+.pytest_cache/
+.coverage
+.coverage.*
+htmlcov/
+coverage.xml
+
+# Type checker and linter
+.mypy_cache/
+.ruff_cache/
+
+# IDE and editor
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# Operating system
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Environment files
+.env
+.env.*
+
+# Application databases
+data/*.db
+data/*.db-*
+data/*.sqlite
+data/*.sqlite3
+
+# Database backup files
+backups/
+*.backup
+*.bak
+
+# Logs
+logs/*.log
+*.log
+
+# Alembic temporary files
+alembic/versions/__pycache__/
+
+# Uploaded or temporary CSV files
+tmp/
+temp/
+uploads/

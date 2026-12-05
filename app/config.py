@@ -1,0 +1,52 @@
+"""アプリケーション設定。
+
+設定値の読み込みだけを担当し、DB接続やテーブル作成は行わない。
+"""
+
+from __future__ import annotations
+
+import os
+from dataclasses import dataclass
+from pathlib import Path
+from urllib.parse import quote
+
+PROJECT_ROOT = Path(__file__).resolve().parent.parent
+DEFAULT_DATA_DIR = PROJECT_ROOT / "data"
+DEFAULT_DATABASE_PATH = DEFAULT_DATA_DIR / "finance.db"
+
+
+def sqlite_url_from_path(database_path: Path) -> str:
+    """SQLiteファイルの絶対パスからSQLAlchemy URLを生成する。"""
+    absolute_path = database_path.expanduser().resolve()
+    encoded_path = quote(
+        absolute_path.as_posix(),
+        safe="/:",
+    )
+    return f"sqlite+pysqlite:///{encoded_path}"
+
+
+@dataclass(frozen=True, slots=True)
+class Settings:
+    """アプリケーションの実行時設定。"""
+
+    database_path: Path
+
+    @property
+    def database_url(self) -> str:
+        """SQLAlchemyへ渡すSQLite接続URLを返す。"""
+        return sqlite_url_from_path(self.database_path)
+
+
+def load_settings() -> Settings:
+    """環境変数から設定を読み込む。"""
+    configured_path = os.getenv("FINANCE_DB_PATH")
+
+    if configured_path:
+        database_path = Path(configured_path).expanduser()
+    else:
+        database_path = DEFAULT_DATABASE_PATH
+
+    return Settings(database_path=database_path.resolve())
+
+
+settings = load_settings()
