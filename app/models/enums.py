@@ -32,10 +32,35 @@ class CsvFieldName(StrEnum):
 
     TRANSACTION_DATE = "transaction_date"
     AMOUNT = "amount"
+    DEBIT_AMOUNT = "debit_amount"
+    CREDIT_AMOUNT = "credit_amount"
     MEMO = "memo"
     TRANSACTION_TYPE = "transaction_type"
     BALANCE = "balance"
     CURRENCY = "currency"
+
+
+class CsvAmountMode(StrEnum):
+    """CSVの金額列方式。"""
+
+    SIGNED_SINGLE = "SIGNED_SINGLE"
+    DEBIT_CREDIT = "DEBIT_CREDIT"
+
+
+class CsvQuotingMode(StrEnum):
+    """CSVの囲み方法。"""
+
+    MINIMAL = "MINIMAL"
+    ALL = "ALL"
+    NONE = "NONE"
+
+
+class CsvNegativeFormat(StrEnum):
+    """CSVの負数表現。"""
+
+    LEADING_MINUS = "LEADING_MINUS"
+    TRAILING_MINUS = "TRAILING_MINUS"
+    PARENTHESES = "PARENTHESES"
 
 
 class CsvTransformType(StrEnum):

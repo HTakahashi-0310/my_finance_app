@@ -33,11 +33,13 @@ def engine(database_path: Path) -> Iterator[Engine]:
     """テスト専用SQLite Engineを作成する。"""
     test_engine = create_sqlite_engine(database_path)
     Base.metadata.create_all(test_engine)
-
     try:
         yield test_engine
     finally:
-        Base.metadata.drop_all(test_engine)
+        with test_engine.connect() as cleanup_connection:
+            cleanup_connection.exec_driver_sql("PRAGMA foreign_keys=OFF")
+            Base.metadata.drop_all(cleanup_connection)
+            cleanup_connection.commit()
         test_engine.dispose()
 
 
@@ -46,7 +48,6 @@ def connection(engine: Engine) -> Iterator[Connection]:
     """テスト単位の外側トランザクションを保持する。"""
     test_connection = engine.connect()
     outer_transaction = test_connection.begin()
-
     try:
         yield test_connection
     finally:
@@ -64,7 +65,6 @@ def session(connection: Connection) -> Iterator[Session]:
         expire_on_commit=False,
         join_transaction_mode="create_savepoint",
     )
-
     try:
         yield test_session
     finally:

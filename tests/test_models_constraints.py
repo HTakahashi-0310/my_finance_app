@@ -626,3 +626,119 @@ def test_csv_import_history_counts_must_be_nonnegative(
     with pytest.raises(IntegrityError):
         session.flush()
     session.rollback()
+
+
+def test_csv_format_v3_defaults_are_persisted(session: Session) -> None:
+    """v3のCSV構文・金額設定は安全な既定値で保存される。"""
+    csv_format = CsvFormat(
+        name=unique_name("v3既定値"),
+        encoding="UTF-8",
+        delimiter=",",
+    )
+    session.add(csv_format)
+    session.flush()
+    csv_format_id = csv_format.id
+    session.expire_all()
+
+    loaded = session.get(CsvFormat, csv_format_id)
+    assert loaded is not None
+    assert loaded.quote_char == '"'
+    assert loaded.quoting_mode == "MINIMAL"
+    assert loaded.escape_char is None
+    assert loaded.skip_initial_space is False
+    assert loaded.amount_mode == "SIGNED_SINGLE"
+    assert loaded.thousands_separator == ","
+    assert loaded.decimal_separator == "."
+    assert loaded.currency_symbols == "[]"
+    assert loaded.negative_format == "LEADING_MINUS"
+
+
+def test_csv_format_v3_values_round_trip(session: Session) -> None:
+    """新しいCSV設定と通貨記号JSONを保存して再取得できる。"""
+    csv_format = CsvFormat(
+        name=unique_name("v3往復"),
+        encoding="UTF-8",
+        delimiter="\t",
+        quote_char=None,
+        quoting_mode="NONE",
+        escape_char="\\",
+        skip_initial_space=True,
+        amount_mode="DEBIT_CREDIT",
+        thousands_separator=".",
+        decimal_separator=",",
+        currency_symbols='["¥", "￥"]',
+        negative_format="PARENTHESES",
+    )
+    session.add(csv_format)
+    session.flush()
+    csv_format_id = csv_format.id
+    session.expire_all()
+
+    loaded = session.get(CsvFormat, csv_format_id)
+    assert loaded is not None
+    assert loaded.delimiter == "\t"
+    assert loaded.quote_char is None
+    assert loaded.quoting_mode == "NONE"
+    assert loaded.escape_char == "\\"
+    assert loaded.skip_initial_space is True
+    assert loaded.amount_mode == "DEBIT_CREDIT"
+    assert loaded.thousands_separator == "."
+    assert loaded.decimal_separator == ","
+    assert loaded.currency_symbols == '["¥", "￥"]'
+    assert loaded.negative_format == "PARENTHESES"
+
+
+@pytest.mark.parametrize(
+    ("field_name", "column_name"),
+    [("debit_amount", "支払金額"), ("credit_amount", "預り金額")],
+)
+def test_v3_amount_field_names_are_allowed(
+    session: Session,
+    field_name: str,
+    column_name: str,
+) -> None:
+    """支出・収入2列方式の内部項目を保存できる。"""
+    csv_format = CsvFormat(
+        name=unique_name(f"v3-{field_name}"),
+        encoding="UTF-8",
+        amount_mode="DEBIT_CREDIT",
+    )
+    session.add(csv_format)
+    session.flush()
+    session.add(
+        CsvFormatColumn(
+            csv_format_id=csv_format.id,
+            csv_column_name=column_name,
+            field_name=field_name,
+            is_required=True,
+        )
+    )
+    session.flush()
+
+
+@pytest.mark.parametrize(
+    ("attribute", "invalid_value"),
+    [
+        ("quote_char", '""'),
+        ("escape_char", "\\\\"),
+        ("quoting_mode", "INVALID"),
+        ("amount_mode", "INVALID"),
+        ("negative_format", "INVALID"),
+        ("decimal_separator", ".."),
+    ],
+)
+def test_csv_format_v3_constraints_reject_invalid_values(
+    session: Session,
+    attribute: str,
+    invalid_value: str,
+) -> None:
+    """v3の文字数・Enum相当CHECK制約は不正値を拒否する。"""
+    csv_format = CsvFormat(
+        name=unique_name(f"不正-{attribute}"),
+        encoding="UTF-8",
+    )
+    setattr(csv_format, attribute, invalid_value)
+    session.add(csv_format)
+    with pytest.raises(IntegrityError):
+        session.flush()
+    session.rollback()

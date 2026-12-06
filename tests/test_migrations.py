@@ -23,6 +23,7 @@ BUSINESS_TABLES = {
 }
 
 EXPECTED_TABLES = BUSINESS_TABLES | {"alembic_version"}
+HEAD_REVISION = "0002_csv_format_v3_settings"
 
 
 def run_alembic(
@@ -64,10 +65,10 @@ def create_database_url(database_path: Path) -> str:
     return f"sqlite+pysqlite:///{database_path.resolve().as_posix()}"
 
 
-def test_upgrade_head_creates_all_phase_1_tables(
+def test_upgrade_head_creates_all_application_tables(
     tmp_path: Path,
 ) -> None:
-    """空DBへのupgrade headでPhase 1の全テーブルが作成される。"""
+    """空DBへのupgrade headで全業務テーブルと最新revisionが作成される。"""
     database_path = tmp_path / "migration_test.db"
 
     result = run_alembic(
@@ -90,7 +91,7 @@ def test_upgrade_head_creates_all_phase_1_tables(
         with test_engine.connect() as connection:
             current_revision = connection.scalar(text("SELECT version_num FROM alembic_version"))
 
-        assert current_revision == "0001_initial_schema"
+        assert current_revision == HEAD_REVISION
     finally:
         test_engine.dispose()
 

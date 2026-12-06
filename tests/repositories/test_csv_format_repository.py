@@ -319,3 +319,46 @@ def test_history_repository_lists_by_account(
     histories = list(repository.list_by_account(first_account.id))
 
     assert histories == [target]
+
+
+def test_repository_round_trips_v3_csv_settings(session: Session) -> None:
+    """Repository経由の取得でもv3設定と列のeager loadingを維持する。"""
+    csv_format = CsvFormat(
+        name=unique_name("v3Repository"),
+        encoding="UTF-8",
+        delimiter="\t",
+        quote_char=None,
+        quoting_mode="NONE",
+        amount_mode="DEBIT_CREDIT",
+        currency_symbols='["¥", "￥"]',
+        columns=[
+            CsvFormatColumn(
+                csv_column_name="支払金額",
+                field_name="debit_amount",
+                is_required=True,
+                sort_order=1,
+            ),
+            CsvFormatColumn(
+                csv_column_name="預り金額",
+                field_name="credit_amount",
+                is_required=True,
+                sort_order=2,
+            ),
+        ],
+    )
+    session.add(csv_format)
+    session.flush()
+    csv_format_id = csv_format.id
+    session.expire_all()
+
+    loaded = CsvFormatRepository(session).get_with_columns(csv_format_id)
+    assert loaded is not None
+    assert loaded.delimiter == "\t"
+    assert loaded.quote_char is None
+    assert loaded.quoting_mode == "NONE"
+    assert loaded.amount_mode == "DEBIT_CREDIT"
+    assert loaded.currency_symbols == '["¥", "￥"]'
+    assert [column.field_name for column in loaded.columns] == [
+        "debit_amount",
+        "credit_amount",
+    ]
