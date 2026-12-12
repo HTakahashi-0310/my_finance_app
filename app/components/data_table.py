@@ -12,8 +12,7 @@ from typing import Any
 
 from nicegui import ui
 
-from app.components.notification import error_message, notify_exception
-from app.exceptions import ApplicationError
+from app.components.notification import error_message, report_exception
 
 DEFAULT_PAGE_SIZE = 50
 ACTIONS_COLUMN = "_actions"
@@ -161,8 +160,8 @@ class DataTable:
             result = action.on_click(row)
             if inspect.isawaitable(result):
                 await result
-        except ApplicationError as exc:
-            notify_exception(exc)
+        except Exception as exc:
+            report_exception(exc, f"一覧の操作 '{action.name}'")
 
     def set_loading(self, loading: bool = True) -> None:
         self._loading = loading

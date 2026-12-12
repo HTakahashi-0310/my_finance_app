@@ -7,8 +7,7 @@ from collections.abc import Awaitable, Callable
 
 from nicegui import ui
 
-from app.components.notification import notify_exception
-from app.exceptions import ApplicationError
+from app.components.notification import report_exception
 
 ConfirmCallback = Callable[[], Awaitable[None] | None]
 
@@ -40,8 +39,8 @@ def open_confirm_dialog(
             result = on_confirm()
             if inspect.isawaitable(result):
                 await result
-        except ApplicationError as exc:
-            notify_exception(exc)
+        except Exception as exc:
+            report_exception(exc, f"確認ダイアログ '{title}'")
         else:
             dialog.close()
         finally:

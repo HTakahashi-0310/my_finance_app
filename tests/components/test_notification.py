@@ -6,6 +6,7 @@ import pytest
 from sqlalchemy.exc import IntegrityError
 
 from app import exceptions
+from app.components import notification
 from app.components.notification import GENERIC_ERROR_MESSAGE, error_message
 
 APPLICATION_ERRORS = [
@@ -31,6 +32,28 @@ def test_empty_application_error_gets_fallback() -> None:
     message = error_message(exceptions.ValidationError(""))
     assert message
     assert message != GENERIC_ERROR_MESSAGE
+
+
+def test_report_exception_unexpected_notifies_generic_and_logs(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    sent: list[str] = []
+    monkeypatch.setattr(notification, "notify_error", sent.append)
+    with caplog.at_level("ERROR"):
+        notification.report_exception(ValueError("secret detail"), "テスト")
+    assert sent == [GENERIC_ERROR_MESSAGE]
+    assert len([r for r in caplog.records if r.exc_info]) == 1
+
+
+def test_report_exception_application_error_notifies_without_log(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    sent: list[str] = []
+    monkeypatch.setattr(notification, "notify_error", sent.append)
+    with caplog.at_level("ERROR"):
+        notification.report_exception(exceptions.ValidationError("入力不正"), "テスト")
+    assert sent == ["入力不正"]
+    assert not caplog.records
 
 
 def test_unexpected_errors_are_generic() -> None:

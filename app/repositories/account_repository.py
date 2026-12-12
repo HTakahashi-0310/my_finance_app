@@ -119,6 +119,15 @@ class AccountRepository(BaseRepository[Account]):
         )
         return int(self.session.scalar(statement) or 0)
 
+    def count_transactions_by_account(self) -> dict[int, int]:
+        """口座ごとの明細件数を1クエリでまとめて返す(明細0件の口座は含まない)。"""
+        statement = select(Transaction.account_id, func.count(Transaction.id)).group_by(
+            Transaction.account_id
+        )
+        return {
+            int(account_id): int(count) for account_id, count in self.session.execute(statement)
+        }
+
     def update_balance(
         self,
         account: Account,
