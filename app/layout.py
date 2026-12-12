@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 
 from nicegui import ui
@@ -28,8 +28,21 @@ _SETTINGS_MENU = (
 
 
 @contextmanager
-def app_layout(*, active_path: str) -> Iterator[None]:
-    """ヘッダー、サイドメニュー、本文領域を構築する。"""
+def app_layout(
+    *,
+    active_path: str,
+    navigate: Callable[[str], None] | None = None,
+    full_width: bool = False,
+) -> Iterator[None]:
+    """ヘッダー、サイドメニュー、本文領域を構築する。
+
+    full_width を True にすると、本文の最大幅制限を外し左右の余白を小さくする
+    (幅の広い表を扱う画面用)。
+
+    navigate を渡すと、メニュー遷移は ui.navigate.to の代わりにその関数を呼ぶ
+    (未保存の変更がある画面で、遷移前に確認を挟むために使う)。
+    """
+    go = navigate or ui.navigate.to
     ui.add_css(
         """
         body { background: #f8fafc; color: #0f172a; }
@@ -56,7 +69,7 @@ def app_layout(*, active_path: str) -> Iterator[None]:
             ui.button(
                 label,
                 icon=icon,
-                on_click=lambda target=path: ui.navigate.to(target),
+                on_click=lambda target=path: go(target),
             ).props("flat no-caps").classes(classes)
 
         if active_path.startswith("/settings"):
@@ -67,8 +80,12 @@ def app_layout(*, active_path: str) -> Iterator[None]:
                     text_classes += " font-bold text-blue-700"
                 ui.label(f"・{label}").classes(text_classes).on(
                     "click",
-                    lambda target=path: ui.navigate.to(target),
+                    lambda target=path: go(target),
                 )
 
-    with ui.column().classes("w-full max-w-[1180px] mx-auto p-6 md:p-8 gap-5"):
+    if full_width:
+        body_classes = "w-full max-w-none px-3 py-4 gap-4"
+    else:
+        body_classes = "w-full max-w-[1180px] mx-auto p-6 md:p-8 gap-5"
+    with ui.column().classes(body_classes):
         yield

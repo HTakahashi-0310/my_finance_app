@@ -197,8 +197,9 @@ class TransferService:
         )
         return result
 
+    @classmethod
     def _create_in_session(
-        self,
+        cls,
         session: Session,
         repository: TransactionRepository,
         data: TransferCreate,
@@ -209,7 +210,7 @@ class TransferService:
         """検証済みの金額・memoで振替ペアを作成する(トランザクションは呼出し側)。"""
         require_account(session, data.from_account_id, current_account_id=None)
         require_account(session, data.to_account_id, current_account_id=None)
-        self._require_no_duplicates(
+        cls._require_no_duplicates(
             repository,
             data.from_account_id,
             data.to_account_id,
@@ -218,10 +219,10 @@ class TransferService:
             memo,
             exclude_ids,
         )
-        outgoing = self._new_entity(
+        outgoing = cls._new_entity(
             data.from_account_id, data.transaction_date, -amount, memo, data.status
         )
-        incoming = self._new_entity(
+        incoming = cls._new_entity(
             data.to_account_id, data.transaction_date, amount, memo, data.status
         )
         repository.add_all([outgoing, incoming])

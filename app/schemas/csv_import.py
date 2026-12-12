@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, datetime
 from decimal import Decimal
 from enum import StrEnum
+
+from app.schemas.bulk_edit import BulkRowDraft
 
 
 class CsvImportRowStatus(StrEnum):
@@ -71,3 +73,17 @@ class CsvImportPreparationResult:
             }
             for candidate in self.candidates
         )
+
+
+@dataclass(frozen=True, slots=True)
+class ImportDraft:
+    """CSV取込から一括編集画面へ渡す、DB保存前の下書き。
+
+    行DTOのみを持ち、CSV本体全文は保持しない。
+    """
+
+    account_id: int
+    csv_format_id: int
+    source_file_name: str
+    rows: tuple[BulkRowDraft, ...]
+    created_at: datetime

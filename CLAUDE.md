@@ -114,9 +114,8 @@ CSV処理 (app/csv)                 → reader / mapper / transformer / validato
 ## 3. 現在の実装状況（2026-12-12 調査時点）
 
 コミット: `74b71a2` Phase 0・1完了 → `a4a92c5` Phase 2 開発中。
-`f13a22e` Phase 2 設定・マスタ機能を完了 → `f3f1119` Phase 3 口座管理機能を完了 → 直後のコミット「Phase 4 明細・振替機能を完了」（いずれも画面の手動確認済み）。
-`pytest`: 566 passed / `ruff check`・`ruff format --check`: クリーン / `mypy`（strict）: クリーン（Phase 4 完了時点）。
-タスクの進捗は [TASKS.md](TASKS.md) で管理する。
+`f13a22e` Phase 2 設定・マスタ機能を完了 → `f3f1119` Phase 3 口座管理機能を完了 → `daddb91` Phase 4 明細・振替機能を完了 → 直後のコミット「Phase 5 明細一括編集機能を完了」（いずれも画面の手動確認済み）。
+`pytest`: 678 passed / `ruff check`・`ruff format --check`: クリーン / `mypy`（strict）: クリーン（Phase 5 完了時点）。タスクの進捗は [TASKS.md](TASKS.md) で管理する。
 
 ### 3.1 実装済み
 
@@ -127,6 +126,7 @@ CSV処理 (app/csv)                 → reader / mapper / transformer / validato
 | 2 | Service: AccountType / Owner / Category（子カテゴリ警告・cascade 無効化、参照明細・子ありの区分変更禁止）/ CsvFormat（構文設定・金額方式・列マッピング・transform_rule スキーマ検証、Q17 警告を `CsvFormatColumnRead.warnings` で返す）/ CsvPreview / CsvImportPreparation。画面: `/settings`、`/settings/account-types`、`/settings/owners`、`/settings/categories`（一括無効化ダイアログ）、`/settings/csv-formats`（種別ごとの専用フォーム `csv_format_rules.py`、取引区分の対応表、詳細設定JSONとの双方向同期、サンプルCSVプレビュー）、共通レイアウト `layout.py` |
 | 3 | `schemas/account.py`（AccountCreate / AccountUpdate / AccountRead / AccountBalanceUpdate / AccountBalanceUpdateResult）、`AccountService`（一覧・登録・編集・無効化・再有効化・明細件数・残高手動更新。無効口座の残高更新は拒否=Q4）、`components/account_selector`（有効口座のみ、`exclude_account_id` 対応）、`components/master_options`（編集時に無効な現在値を「（無効）」付きで含める選択肢生成）、`notification.report_exception`（data_table・confirm_dialog で想定外例外も汎用文言で通知しログに記録）、画面 `/accounts`（一覧・登録編集・無効化・残高更新の2段階確認） |
 | 4 | `schemas/transaction.py`（TransactionCreate / Update / Read / SearchCriteria / Page、TransferCreate / Update / Read）、`TransactionService`（search: サーバー側ページング既定50・取引日降順、create / update / delete: 符号は検証のみで補正しない、memo 正規化、重複は事前検査＋DB制約変換、振替の片側操作は拒否）、`TransferService`（ペア作成・更新・削除、`convert_to_transfer` / `convert_to_normal` を1トランザクションの削除＋作成で実装）、共通ルール `services/_transaction_rules.py`・金額検証 `services/_money.py`、`components/category_selector`・`transaction_form`（絶対額入力、区分から符号決定）、画面 `/transactions`（フィルター・ページング・登録・編集・削除・区分変換の確認。区分変更時は `get_draft_values` で金額を厳密解析しない）、結合テスト `tests/integration/test_transfer_flow.py`。明細の操作で `current_balance` は自動更新しない（設計書 8.4） |
+| 5 | `schemas/bulk_edit.py`（BulkRowDraft: 対象口座は画面単位で固定、金額は符号付き、振替は対象口座側1行＋`transfer_account_id`、CHANGED/DELETED は読込時の `original` 必須）、`BulkEditService`（validate: 画面内・DB既存との重複、Q14＝1件でもエラーなら全件保存しない／save: `BEGIN IMMEDIATE` で検証と適用を同一トランザクション、削除→更新(memo退避2段階)→作成、方向・相手口座変更や区分変換は削除＋作成、楽観的排他で他操作の変更・削除を行エラー化）、`services/import_session_store.py`（Q6: トークン鍵・Lock・60分TTL・100件上限のプロセス内ストア、`schemas/csv_import.ImportDraft`）、画面 `/bulk-edit`（`views/bulk_edit.py`＋純粋ロジック `bulk_edit_model.py`、行ごとのNiceGUI要素で50行ずつ表示・読込上限1000行、`?draft=<token>` でCSV取込結果を NEW 行として受取、beforeunload とメニュー遷移の離脱警告。無効口座は選択不可＝再有効化が必要）、結合テスト `tests/integration/test_bulk_edit_flow.py` |
 | CSV基盤 | `app/csv/reader.py`、`transformer.py`（金額正規化・date_format・remove_chars・value_map・sign_by_column・combine_columns・`normalize_memo`・balance/currency）、`transform_rules.py`（ルール検証・種別の適用可能範囲・フォーム⇔ルール⇔JSON変換）、`validator.py`（ヘッダー・必須列） |
 | 横断基盤 | `pyproject.toml` で `docs/` を ruff 対象外に。`app/exceptions.py` に `DuplicateTransactionError` / `ReferencedMasterError` / `TransferConsistencyError` / `CsvRowError` / `BackupRestoreError` を追加。`app/services/_errors.py` の `translate_integrity_error`（CHECK は制約名、UNIQUE は列名集合で判定。FK違反は一律 `ReferencedMasterError`）。`app/logger.py`（`logs/app.log`、1MB×5世代、`FINANCE_LOG_PATH` で変更可、起動・終了・未処理例外を記録）。`app/components/` の `notification`（`error_message` ほか）/ `confirm_dialog`（二重実行防止）/ `page_header` / `data_table`（4状態、page_size 既定50、クライアント側ページング）/ `money_input`（`parse_money`・`format_money`・`MoneySign`、float不使用、小数3桁以上はエラー） |
 
@@ -134,11 +134,11 @@ CSV処理 (app/csv)                 → reader / mapper / transformer / validato
 
 - `app/csv/mapper.py`
 - services: `csv_import_service`（取込保存・履歴・残高更新）、`dashboard_service`、`backup_service`
-- views: `dashboard.py`、`bulk_edit.py`、`csv_import.py`、`settings/backup.py`
+- views: `dashboard.py`、`csv_import.py`（取込後に `ImportSessionStore` へ保存し `/bulk-edit?draft=<token>` へ遷移する導線も未実装）、`settings/backup.py`
 - ヘッダーなしCSVで、列を列番号で指定する方式（列マッピング・`sign_by_column` 等の参照列とも未対応）
 - 既存 Service への `translate_integrity_error` の適用、既存画面への共通コンポーネントの適用
 - 依存: Plotly（ダッシュボード用）が未追加。
-- Phase 5〜8 は Repository 以外未着手。`/` は暫定の開発状況ページで、サイドメニューの `/bulk-edit`・`/import` はルート未登録。
+- Phase 6〜8 は Repository 以外未着手。`/` は暫定の開発状況ページで、サイドメニューの `/import` はルート未登録。
 
 ### 3.3 設計書との食い違い・未充足（要対応）
 
