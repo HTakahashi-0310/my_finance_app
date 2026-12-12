@@ -159,3 +159,11 @@ class AccountRepository(BaseRepository[Account]):
         """口座を再度有効化する。"""
         account.is_active = True
         return account
+
+    def sum_active_balance(self) -> Decimal:
+        """有効口座のcurrent_balance合計を返す。口座が無ければ0。"""
+        statement = select(func.sum(Account.current_balance)).where(Account.is_active.is_(True))
+        value = self.session.scalar(statement)
+        if value is None:
+            return Decimal("0.00")
+        return Decimal(str(value)).quantize(Decimal("0.01"))

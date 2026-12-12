@@ -9,29 +9,11 @@ from app.logger import get_logger, setup_logging, shutdown_logging
 from app.views.accounts import register_account_page
 from app.views.bulk_edit import register_bulk_edit_page
 from app.views.csv_import import register_csv_import_page
+from app.views.dashboard import register_dashboard_page
 from app.views.settings import register_settings_pages
 from app.views.transactions import register_transaction_page
 
-
-@ui.page("/", title="口座管理アプリ", language="ja")
-def phase_status_page() -> None:
-    """未実装機能を含む現在の開発状態を表示する。"""
-    with ui.column().classes("w-full max-w-3xl mx-auto p-8 gap-4"):
-        ui.label("口座管理アプリ").classes("text-3xl font-bold")
-        ui.label(f"バージョン {__version__}").classes("text-sm text-gray-500")
-        ui.separator()
-        ui.label("Phase 2 設定・マスタ管理").classes("text-xl font-medium")
-        ui.label(
-            "口座種、名義、カテゴリ、CSVフォーマットのService実装が完了し、"
-            "設定画面を段階的に実装しています。"
-        )
-        ui.button(
-            "設定を開く",
-            icon="settings",
-            on_click=lambda: ui.navigate.to("/settings"),
-        ).props("no-caps")
-
-
+register_dashboard_page()
 register_account_page()
 register_transaction_page()
 register_bulk_edit_page()

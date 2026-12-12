@@ -9,6 +9,7 @@ from decimal import Decimal
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session, joinedload
 
+from app.models.account import Account
 from app.models.master import Category
 from app.models.transaction import Transaction
 from app.repositories.base import BaseRepository
@@ -231,3 +232,70 @@ class TransactionRepository(BaseRepository[Transaction]):
             Transaction.transaction_date <= end_date,
         )
         return {(row[0], row[1], row[2]) for row in self.session.execute(statement)}
+
+    def sum_by_month_and_type(
+        self,
+        *,
+        start_date: date,
+        end_date: date,
+    ) -> list[tuple[str, str, Decimal]]:
+        """期間内のINCOME/EXPENSEを (YYYY-MM, 区分, 合計) で1クエリ集計する。TRANSFERは除外。"""
+        month_key = func.strftime("%Y-%m", Transaction.transaction_date)
+        statement = (
+            select(month_key, Transaction.type, func.sum(Transaction.amount))
+            .where(
+                Transaction.transaction_date >= start_date,
+                Transaction.transaction_date <= end_date,
+                Transaction.type.in_(["INCOME", "EXPENSE"]),
+            )
+            .group_by(month_key, Transaction.type)
+        )
+        return [
+            (str(m), str(t), _to_decimal(total)) for m, t, total in self.session.execute(statement)
+        ]
+
+    def sum_expense_by_category(
+        self,
+        *,
+        start_date: date,
+        end_date: date,
+    ) -> list[tuple[int | None, Decimal]]:
+        """期間内のEXPENSEをカテゴリID別(未分類はNone)に1クエリ集計する。負数のまま返す。"""
+        statement = (
+            select(Transaction.category_id, func.sum(Transaction.amount))
+            .where(
+                Transaction.transaction_date >= start_date,
+                Transaction.transaction_date <= end_date,
+                Transaction.type == "EXPENSE",
+            )
+            .group_by(Transaction.category_id)
+        )
+        return [
+            (None if cid is None else int(cid), _to_decimal(total))
+            for cid, total in self.session.execute(statement)
+        ]
+
+    def sum_active_accounts_after_by_month(self, *, after_date: date) -> list[tuple[str, Decimal]]:
+        """有効口座の取引日が after_date より後の全区分の明細を (YYYY-MM, 合計) で集計する。"""
+        month_key = func.strftime("%Y-%m", Transaction.transaction_date)
+        statement = (
+            select(month_key, func.sum(Transaction.amount))
+            .join(Account, Account.id == Transaction.account_id)
+            .where(
+                Account.is_active.is_(True),
+                Transaction.transaction_date > after_date,
+            )
+            .group_by(month_key)
+        )
+        return [(str(m), _to_decimal(total)) for m, total in self.session.execute(statement)]
+
+    def min_transaction_date(self) -> date | None:
+        """最古の取引日を返す。明細が無ければNone。"""
+        return self.session.scalar(select(func.min(Transaction.transaction_date)))
+
+
+def _to_decimal(value: object) -> Decimal:
+    """SQLiteのSUM結果(float混入の可能性あり)を小数2桁のDecimalへ正規化する。"""
+    if value is None:
+        return Decimal("0.00")
+    return Decimal(str(value)).quantize(Decimal("0.01"))

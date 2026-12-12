@@ -298,3 +298,11 @@ class CategoryRepository(BaseRepository[Category]):
         """カテゴリを再度有効化する。"""
         entity.is_active = True
         return entity
+
+    def list_hierarchy(self) -> list[tuple[int, str, int | None]]:
+        """全カテゴリ(無効含む)の (id, name, parent_id) をエンティティ化せず取得する。"""
+        statement = select(Category.id, Category.name, Category.parent_id)
+        return [
+            (int(i), str(n), None if p is None else int(p))
+            for i, n, p in self.session.execute(statement)
+        ]
