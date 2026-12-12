@@ -7,11 +7,14 @@ from decimal import Decimal
 
 import pytest
 
-from app.csv.transformer import normalize_memo
+from app.csv.transformer import normalize_amount, normalize_date, normalize_memo, transform_text
+from app.exceptions import CsvFormatError
 from app.models.enums import CsvAmountMode, CsvFieldName, CsvNegativeFormat, CsvQuotingMode
 from app.schemas.csv_format import CsvFormatColumnRead, CsvFormatRead
 from app.schemas.csv_preview import CsvPreviewRow
 from app.services.csv_preview_service import CsvPreviewService
+from tests.csv._builders import col as _bcol
+from tests.csv._builders import fmt as _bfmt
 
 
 @pytest.mark.parametrize(
@@ -243,3 +246,236 @@ def test_debit_credit_patterns(
         assert row.transaction_type == kind
     else:
         assert any(message in error for error in row.errors)
+
+
+# ---- 設計書 12.1: 金額正規化・符号矛盾・値マッピング(P6-02で追加) ----
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("1234", Decimal("1234")),
+        ("1,234", Decimal("1234")),
+        ("1,234,567.89", Decimal("1234567.89")),
+        ("\u00a51,234", Decimal("1234")),
+        ("  \u00a5 1,234  ", Decimal("1234")),
+        ("-1,234", Decimal("-1234")),
+        ("-\u00a51,234.50", Decimal("-1234.50")),
+        ("0", Decimal("0")),
+        ("0.00", Decimal("0.00")),
+        (".5", Decimal("0.5")),
+    ],
+)
+def test_normalize_amount_leading_minus(text: str, expected: Decimal) -> None:
+    result = normalize_amount(text, _bfmt())
+    assert result == expected
+    assert isinstance(result, Decimal)
+
+
+def test_normalize_amount_keeps_decimal_precision() -> None:
+    assert str(normalize_amount("0.10", _bfmt())) == "0.10"
+    assert normalize_amount("9999999999999.99", _bfmt()) == Decimal("9999999999999.99")
+
+
+@pytest.mark.parametrize(
+    ("kwargs", "text", "expected"),
+    [
+        ({"thousands_separator": None}, "1234.5", Decimal("1234.5")),
+        ({"thousands_separator": ".", "decimal_separator": ","}, "1.234,56", Decimal("1234.56")),
+        ({"thousands_separator": " "}, "1 234", Decimal("1234")),
+        ({"currency_symbols": ("$", "USD")}, "USD1,000", Decimal("1000")),
+        ({"currency_symbols": ("$", "USD")}, "-$1,000", Decimal("-1000")),
+        ({"currency_symbols": ()}, "1,000", Decimal("1000")),
+    ],
+)
+def test_normalize_amount_separators_and_symbols(
+    kwargs: dict[str, object], text: str, expected: Decimal
+) -> None:
+    assert normalize_amount(text, _bfmt(**kwargs)) == expected  # type: ignore[arg-type]
+
+
+@pytest.mark.parametrize(
+    ("negative_format", "text", "expected"),
+    [
+        (CsvNegativeFormat.LEADING_MINUS, "-100", Decimal("-100")),
+        (CsvNegativeFormat.LEADING_MINUS, "100", Decimal("100")),
+        (CsvNegativeFormat.TRAILING_MINUS, "100-", Decimal("-100")),
+        (CsvNegativeFormat.TRAILING_MINUS, "1,000-", Decimal("-1000")),
+        (CsvNegativeFormat.TRAILING_MINUS, "100", Decimal("100")),
+        (CsvNegativeFormat.PARENTHESES, "(100)", Decimal("-100")),
+        (CsvNegativeFormat.PARENTHESES, "(\u00a51,000.50)", Decimal("-1000.50")),
+        (CsvNegativeFormat.PARENTHESES, "100", Decimal("100")),
+    ],
+)
+def test_normalize_amount_negative_formats(
+    negative_format: CsvNegativeFormat, text: str, expected: Decimal
+) -> None:
+    assert normalize_amount(text, _bfmt(negative_format=negative_format)) == expected
+
+
+@pytest.mark.parametrize(
+    ("negative_format", "text"),
+    [
+        (CsvNegativeFormat.LEADING_MINUS, "(100)"),
+        (CsvNegativeFormat.LEADING_MINUS, "100-"),
+        (CsvNegativeFormat.TRAILING_MINUS, "(100)"),
+        (CsvNegativeFormat.PARENTHESES, "100)"),
+        (CsvNegativeFormat.LEADING_MINUS, "\u25b3100"),
+        (CsvNegativeFormat.LEADING_MINUS, "abc"),
+        (CsvNegativeFormat.LEADING_MINUS, "1.2.3"),
+        (CsvNegativeFormat.LEADING_MINUS, "--100"),
+    ],
+)
+def test_normalize_amount_rejects_other_notations(
+    negative_format: CsvNegativeFormat, text: str
+) -> None:
+    with pytest.raises(CsvFormatError):
+        normalize_amount(text, _bfmt(negative_format=negative_format))
+
+
+@pytest.mark.parametrize("text", ["", "   "])
+def test_normalize_amount_empty_is_error(text: str) -> None:
+    with pytest.raises(CsvFormatError, match="空"):
+        normalize_amount(text, _bfmt())
+
+
+def test_signed_single_type_column_conflicts_with_sign() -> None:
+    target = _format(
+        (
+            _col(1, "date", CsvFieldName.TRANSACTION_DATE),
+            _col(2, "amt", CsvFieldName.AMOUNT),
+            _col(
+                3,
+                "kind",
+                CsvFieldName.TRANSACTION_TYPE,
+                {"type": "value_map", "mapping": {"in": "INCOME", "out": "EXPENSE"}},
+            ),
+        )
+    )
+    ok = _preview(target, "2026-12-01,-100,out", "date,amt,kind")
+    assert ok.errors == ()
+    assert ok.transaction_type == "EXPENSE"
+    bad = _preview(target, "2026-12-01,-100,in", "date,amt,kind")
+    assert any("一致しません" in error for error in bad.errors)
+    bad_plus = _preview(target, "2026-12-01,100,out", "date,amt,kind")
+    assert any("一致しません" in error for error in bad_plus.errors)
+
+
+def test_signed_single_zero_amount_is_row_error() -> None:
+    row = _preview(
+        _format(
+            (_col(1, "date", CsvFieldName.TRANSACTION_DATE), _col(2, "amt", CsvFieldName.AMOUNT))
+        ),
+        "2026-12-01,0",
+        "date,amt",
+    )
+    assert any("金額0" in error for error in row.errors)
+
+
+def test_debit_credit_zero_on_either_side_is_row_error() -> None:
+    target = _format(
+        (
+            _col(1, "date", CsvFieldName.TRANSACTION_DATE),
+            _col(2, "out", CsvFieldName.DEBIT_AMOUNT),
+            _col(3, "in", CsvFieldName.CREDIT_AMOUNT),
+        ),
+        CsvAmountMode.DEBIT_CREDIT,
+    )
+    assert any("金額0" in e for e in _preview(target, "2026-12-01,,0", "date,out,in").errors)
+    # 0は値ありとして扱うため、もう一方に値があれば両側値ありの行エラーになる。
+    assert any("両方に値" in e for e in _preview(target, "2026-12-01,0,100", "date,out,in").errors)
+    assert any("両方に値" in e for e in _preview(target, "2026-12-01,0,0", "date,out,in").errors)
+
+
+def test_debit_credit_negative_input_is_normalized_by_side() -> None:
+    target = _format(
+        (
+            _col(1, "date", CsvFieldName.TRANSACTION_DATE),
+            _col(2, "out", CsvFieldName.DEBIT_AMOUNT),
+            _col(3, "in", CsvFieldName.CREDIT_AMOUNT),
+        ),
+        CsvAmountMode.DEBIT_CREDIT,
+    )
+    assert _preview(target, "2026-12-01,-100,", "date,out,in").amount == Decimal("-100")
+    assert _preview(target, "2026-12-01,,-100", "date,out,in").amount == Decimal("100")
+
+
+def test_debit_credit_type_column_conflict() -> None:
+    target = _format(
+        (
+            _col(1, "date", CsvFieldName.TRANSACTION_DATE),
+            _col(2, "out", CsvFieldName.DEBIT_AMOUNT),
+            _col(3, "in", CsvFieldName.CREDIT_AMOUNT),
+            _col(
+                4,
+                "kind",
+                CsvFieldName.TRANSACTION_TYPE,
+                {"type": "value_map", "mapping": {"in": "INCOME", "out": "EXPENSE"}},
+            ),
+        ),
+        CsvAmountMode.DEBIT_CREDIT,
+    )
+    assert _preview(target, "2026-12-01,100,,out", "date,out,in,kind").errors == ()
+    bad = _preview(target, "2026-12-01,100,,in", "date,out,in,kind")
+    assert any("一致しません" in error for error in bad.errors)
+
+
+def _value_map_column(
+    mapping: dict[str, str], extra: dict[str, object] | None = None
+) -> CsvFormatColumnRead:
+    rule: dict[str, object] = {"type": "value_map", "mapping": mapping}
+    rule.update(extra or {})
+    return _bcol("kind", CsvFieldName.TRANSACTION_TYPE, rule=rule)
+
+
+@pytest.mark.parametrize(
+    ("raw", "expected"),
+    [("in", "INCOME"), (" out ", "EXPENSE"), ("xfer", "TRANSFER")],
+)
+def test_value_map_known_values(raw: str, expected: str) -> None:
+    column = _value_map_column({"in": "INCOME", "out": "EXPENSE", "xfer": "TRANSFER"})
+    assert transform_text(raw, column) == expected
+
+
+@pytest.mark.parametrize("raw", ["unknown", "", "IN", "ix"])
+def test_value_map_unknown_value_is_rejected(raw: str) -> None:
+    column = _value_map_column({"in": "INCOME"})
+    with pytest.raises(CsvFormatError, match="マッピング"):
+        transform_text(raw, column)
+
+
+def test_value_map_unknown_value_is_row_error_not_default_type() -> None:
+    target = _format(
+        (
+            _col(1, "date", CsvFieldName.TRANSACTION_DATE),
+            _col(2, "amt", CsvFieldName.AMOUNT),
+            _col(
+                3,
+                "kind",
+                CsvFieldName.TRANSACTION_TYPE,
+                {"type": "value_map", "mapping": {"in": "INCOME"}},
+            ),
+        )
+    )
+    row = _preview(target, "2026-12-01,100,zzz", "date,amt,kind")
+    assert row.errors
+    assert (
+        row.transaction_type == "INCOME"
+    )  # 金額符号からの判定のみ。値マッピングの既定区分は無い。
+
+
+def test_remove_chars_and_plain_text() -> None:
+    column = _bcol("m", CsvFieldName.MEMO, rule={"type": "remove_chars", "chars": "*#"})
+    assert transform_text(" a*b#c ", column) == "abc"
+    assert transform_text("  x  ", _bcol("m", CsvFieldName.MEMO)) == "x"
+
+
+def test_date_format_rule() -> None:
+    column = _bcol(
+        "d", CsvFieldName.TRANSACTION_DATE, rule={"type": "date_format", "format": "%Y/%m/%d"}
+    )
+    assert normalize_date("2026/12/01", column) == "2026-12-01"
+    with pytest.raises(CsvFormatError):
+        normalize_date("2026-12-01", column)
+    with pytest.raises(CsvFormatError, match="空"):
+        normalize_date(" ", column)

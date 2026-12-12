@@ -15,6 +15,12 @@ DEFAULT_DATA_DIR = PROJECT_ROOT / "data"
 DEFAULT_DATABASE_PATH = DEFAULT_DATA_DIR / "finance.db"
 DEFAULT_LOG_PATH = PROJECT_ROOT / "logs" / "app.log"
 
+# 本取込(CSV取込画面)の上限。TASKS.md Q7 の決定値。
+# サンプル用プレビュー(CsvPreviewService: 1MB・先頭20行)とは別の上限で、
+# 本取込のほうが大きい。プレビュー側の上限はフォーマット設定確認専用のため変更しない。
+CSV_IMPORT_MAX_BYTES = 5 * 1024 * 1024
+CSV_IMPORT_MAX_ROWS = 5000  # ヘッダー行を除く、空行でないデータ行数
+
 
 def sqlite_url_from_path(database_path: Path) -> str:
     """SQLiteファイルの絶対パスからSQLAlchemy URLを生成する。"""

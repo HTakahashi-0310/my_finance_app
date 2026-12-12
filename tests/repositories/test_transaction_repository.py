@@ -388,3 +388,39 @@ def test_transaction_repository_lists_duplicate_candidates(
     )
 
     assert candidates == [transaction]
+
+
+def test_transaction_repository_lists_duplicate_keys_by_account_and_range(
+    session: Session,
+) -> None:
+    """口座と取引日範囲(両端を含む)で重複キーを一括取得できる。"""
+    account, other = create_accounts(session)
+    rows = [
+        (account.id, date(2026, 12, 1), "-500.00", "範囲内"),
+        (account.id, date(2026, 12, 10), "-600.00", ""),
+        (account.id, date(2026, 11, 30), "-1.00", "範囲外"),
+        (account.id, date(2026, 12, 11), "-2.00", "範囲外"),
+        (other.id, date(2026, 12, 5), "-3.00", "別口座"),
+    ]
+    for account_id, day, amount, memo in rows:
+        session.add(
+            Transaction(
+                account_id=account_id,
+                transaction_date=day,
+                type="EXPENSE",
+                amount=Decimal(amount),
+                memo=memo,
+            )
+        )
+    session.flush()
+
+    keys = TransactionRepository(session).list_duplicate_keys(
+        account_id=account.id,
+        start_date=date(2026, 12, 1),
+        end_date=date(2026, 12, 10),
+    )
+
+    assert keys == {
+        (date(2026, 12, 1), Decimal("-500"), "範囲内"),
+        (date(2026, 12, 10), Decimal("-600"), ""),
+    }

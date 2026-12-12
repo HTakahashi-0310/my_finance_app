@@ -209,3 +209,25 @@ class TransactionRepository(BaseRepository[Transaction]):
             .order_by(Transaction.id)
         )
         return self.session.scalars(statement).all()
+
+    def list_duplicate_keys(
+        self,
+        *,
+        account_id: int,
+        start_date: date,
+        end_date: date,
+    ) -> set[tuple[date, Decimal, str]]:
+        """口座と取引日範囲(両端を含む)で、重複キーの (取引日, 金額, memo) を一括取得する。
+
+        CSV取込の重複検知用。エンティティを作らず3列だけを読み、件数ぶんのクエリを避ける。
+        """
+        statement = select(
+            Transaction.transaction_date,
+            Transaction.amount,
+            Transaction.memo,
+        ).where(
+            Transaction.account_id == account_id,
+            Transaction.transaction_date >= start_date,
+            Transaction.transaction_date <= end_date,
+        )
+        return {(row[0], row[1], row[2]) for row in self.session.execute(statement)}

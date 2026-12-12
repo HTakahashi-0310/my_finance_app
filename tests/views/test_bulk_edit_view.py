@@ -5,7 +5,7 @@ from decimal import Decimal
 
 import pytest
 
-from app.exceptions import ValidationError
+from app.exceptions import ApplicationError, ImportBalanceConflictError, ValidationError
 from app.models.enums import TransactionStatus, TransactionType
 from app.schemas.bulk_edit import (
     FIELD_AMOUNT,
@@ -15,14 +15,23 @@ from app.schemas.bulk_edit import (
     BulkRowError,
     BulkRowState,
 )
+from app.schemas.csv_import import BalanceAdoption
 from app.schemas.transaction import TransactionPage, TransactionRead, TransactionSearchCriteria
 from app.views import bulk_edit as view
 from app.views.bulk_edit_model import (
+    TRANSFER_SIGN_NOTE,
     BulkGrid,
     GridRow,
+    GridSummary,
     apply_type_change,
+    can_save,
     category_enabled,
     distribute_errors,
+    effective_update_balance,
+    format_balance_choice,
+    format_import_confirm_message,
+    format_import_meta,
+    is_balance_mismatch_error,
     row_from_draft,
     row_from_transaction,
     row_state,
@@ -322,3 +331,83 @@ def test_grid_columns_template_matches_header_and_cells() -> None:
     assert view.row_grid_style().startswith("display: grid;")
     keys = [key for key, _, _ in view.GRID_COLUMNS]
     assert keys.index(FIELD_AMOUNT) < keys.index("ops")
+
+
+# --- CSV取込(draft)モード ---------------------------------------------------
+
+
+def _adoption() -> BalanceAdoption:
+    return BalanceAdoption(row_no=5, balance=Decimal("120000"), previous_balance=Decimal("100000"))
+
+
+def test_format_import_meta_and_balance_choice() -> None:
+    assert "a.csv" in format_import_meta("a.csv", 2, 1)
+    assert "重複のため除外 2 件" in format_import_meta("a.csv", 2, 1)
+    assert "ファイル名なし" in format_import_meta("", 0, 0)
+    text = format_balance_choice(True, _adoption())
+    assert "採用行 5 行目" in text
+    assert "100,000" in text
+    assert "120,000" in text
+    assert format_balance_choice(False, _adoption()) == "残高は更新しません"
+    assert format_balance_choice(True, None) == "残高は更新しません"
+
+
+def test_effective_update_balance_requires_adoption() -> None:
+    assert effective_update_balance(True, _adoption())
+    assert not effective_update_balance(True, None)
+    assert not effective_update_balance(False, _adoption())
+
+
+def test_can_save_allows_balance_only_in_import_mode() -> None:
+    assert can_save(dirty=True, import_mode=False, update_balance=False)
+    assert not can_save(dirty=False, import_mode=False, update_balance=True)
+    assert not can_save(dirty=False, import_mode=True, update_balance=False)
+    assert can_save(dirty=False, import_mode=True, update_balance=True)
+
+
+def test_import_confirm_message_variants() -> None:
+    summary = GridSummary(3, 0, 1)
+    with_balance = format_import_confirm_message(summary, True, _adoption())
+    assert "追加 3 件" in with_balance
+    assert "残高の更新あり" in with_balance
+    assert "取込履歴を記録します" in with_balance
+    without = format_import_confirm_message(summary, False, _adoption())
+    assert "残高の更新なし" in without
+    empty = format_import_confirm_message(GridSummary(0, 0, 0), True, _adoption())
+    assert "残高の更新と取込履歴のみ" in empty
+
+
+def test_balance_mismatch_detected_by_type_not_message() -> None:
+    assert is_balance_mismatch_error(ImportBalanceConflictError("任意の文言"))
+    # 文言に再取込を含んでも、型が違えば残高不一致ではない
+    assert not is_balance_mismatch_error(ValidationError("再取込してください。"))
+    assert not is_balance_mismatch_error(ValueError("保存に失敗しました。"))
+
+
+def test_transfer_candidate_row_needs_account_and_excludes_import_account() -> None:
+    draft = BulkRowDraft(
+        row_no=1,
+        state=BulkRowState.NEW,
+        transaction_id=None,
+        transaction_date=date(2026, 1, 5),
+        type=TransactionType.TRANSFER,
+        amount=Decimal("-5000"),
+        category_id=None,
+        memo="",
+        status=TransactionStatus.CONFIRMED,
+        transfer_account_id=None,
+        original=None,
+    )
+    row = row_from_draft(draft, 1)
+    assert transfer_account_enabled(row.type)
+    assert row.transfer_account_id is None
+    built = BulkGrid([row]).build_drafts()
+    assert built.drafts[0].transfer_account_id is None
+    assert built.drafts[0].amount == Decimal("-5000")
+    assert "出金" in TRANSFER_SIGN_NOTE
+    assert "入金" in TRANSFER_SIGN_NOTE
+
+
+def test_import_balance_conflict_is_application_error() -> None:
+    assert issubclass(ImportBalanceConflictError, ValidationError)
+    assert issubclass(ImportBalanceConflictError, ApplicationError)

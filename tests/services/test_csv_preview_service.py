@@ -167,3 +167,25 @@ def test_preview_and_preparation_share_memo_and_duplicate_key() -> None:
     assert candidate.memo == preview.rows[0].memo
     assert candidate.duplicate_key is not None
     assert candidate.duplicate_key.memo == candidate.memo
+
+
+def test_preview_shows_transfer_as_candidate_not_error() -> None:
+    target = csv_format(
+        columns=(
+            column(1, "日付", CsvFieldName.TRANSACTION_DATE),
+            column(2, "金額", CsvFieldName.AMOUNT),
+            column(
+                3,
+                "区分",
+                CsvFieldName.TRANSACTION_TYPE,
+                rule={"type": "value_map", "mapping": {"振替": "TRANSFER", "収入": "INCOME"}},
+            ),
+        )
+    )
+    content = (
+        "日付,金額,区分\n2026-12-01,-500,振替\n2026-12-02,300,振替\n2026-12-03,-1,収入\n".encode()
+    )
+    rows = CsvPreviewService().preview(file_name="s.csv", content=content, csv_format=target).rows
+    assert [row.transaction_type for row in rows[:2]] == ["TRANSFER", "TRANSFER"]
+    assert rows[0].errors == () and rows[1].errors == ()
+    assert any("一致しません" in error for error in rows[2].errors)

@@ -14,11 +14,19 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from app.csv.transformer import normalize_memo
 from app.database import session_scope
-from app.exceptions import ApplicationError, EntityNotFoundError
+from app.exceptions import (
+    ApplicationError,
+    EntityNotFoundError,
+    ImportBalanceConflictError,
+    ValidationError,
+)
 from app.logger import get_logger
 from app.models.account import Account
+from app.models.csv_format import CsvImportHistory
 from app.models.enums import TransactionType
 from app.models.transaction import Transaction
+from app.repositories.account_repository import AccountRepository
+from app.repositories.csv_format_repository import CsvImportHistoryRepository
 from app.repositories.transaction_repository import TransactionRepository
 from app.schemas.bulk_edit import (
     FIELD_AMOUNT,
@@ -35,6 +43,7 @@ from app.schemas.bulk_edit import (
     BulkSaveResult,
     BulkValidationResult,
 )
+from app.schemas.csv_import import ImportContext
 from app.schemas.transaction import TransactionCreate, TransferCreate
 from app.services._errors import translate_integrity_error
 from app.services._money import normalize_money
@@ -91,7 +100,12 @@ class BulkEditService:
             deleted_count=deleted_count,
         )
 
-    def save(self, account_id: int, rows: Sequence[BulkRowDraft]) -> BulkSaveResult:
+    def save(
+        self,
+        account_id: int,
+        rows: Sequence[BulkRowDraft],
+        import_context: ImportContext | None = None,
+    ) -> BulkSaveResult:
         """一括編集を1トランザクションで保存する。
 
         同じ session_scope 内でまず validate と同じ検証を行い、エラーが1件でもあれば
@@ -106,13 +120,33 @@ class BulkEditService:
         先の変更を検証(元の値との比較・重複判定)で検出する。DB一意制約
         uq_transaction_duplicate が最終的な重複の防波堤になる。
         CHANGED / DELETED 行に original がなければ ValueError(プログラム誤り)。
+
+        import_context を渡すと(CSV取込の保存)、同じトランザクション内で次も行う。
+        - update_balance が True なら、口座残高を採用残高へ更新する。更新前に、口座の
+          現在残高が解析時(balance_adoption.previous_balance)から変わっていないか確認し、
+          変わっていれば行エラーではなく ValidationError で全体を拒否する。
+        - csv_import_histories へ1件登録する。件数の定義は次のとおり。
+          import_count: 今回保存した NEW 行の数(振替ペアは1行)。画面で追加した行は
+          含み、削除した行は含まない。skip_count と error_count は import_context の値
+          (CSV上の重複除外数・エラー行数)で、画面での行削除では増減しない。
+        保存対象の行がなくても、update_balance が True なら残高更新と履歴登録を行う
+        (全行が重複の再取込でも残高だけ反映できる)。それ以外で保存対象がなければ
+        何も行わず saved=False を返す(履歴も残さない)。
+        いずれかの段階で失敗した場合は明細・残高・履歴をすべてrollbackし、件数と
+        理由だけをログへ記録する(CSVの行内容は記録しない)。
+        import_context なしの振る舞いは従来と同じ。
+        import_context の account_id が引数と異なる、または update_balance が True なのに
+        balance_adoption がない場合は ValueError(プログラム誤り)。
         """
+        if import_context is not None:
+            _check_import_context(account_id, import_context)
         new_count, changed_count, deleted_count = _count_states(rows)
+        update_balance = import_context is not None and import_context.update_balance
         try:
             with session_scope(self._session_factory) as session:
                 _begin_write_lock(session)
                 errors = self._validate_in_session(session, account_id, rows)
-                if errors or not rows:
+                if errors or (not rows and not update_balance):
                     return BulkSaveResult(
                         errors=tuple(errors),
                         saved=False,
@@ -120,10 +154,20 @@ class BulkEditService:
                         changed_count=changed_count,
                         deleted_count=deleted_count,
                     )
+                if import_context is not None and update_balance:
+                    _check_balance_unchanged(session, account_id, import_context)
                 repository = TransactionRepository(session)
                 _BulkApplier(session, repository, account_id).apply(rows)
+                if import_context is not None:
+                    _record_import(session, import_context, new_count)
         except IntegrityError as error:
+            if import_context is not None:
+                _log_import_failure(account_id, new_count, import_context, "IntegrityError")
             raise translate_integrity_error(error) from error
+        except Exception as error:
+            if import_context is not None:
+                _log_import_failure(account_id, new_count, import_context, type(error).__name__)
+            raise
         get_logger("services.bulk_edit").info(
             "一括編集を保存しました: account_id=%s new=%s changed=%s deleted=%s",
             account_id,
@@ -401,6 +445,76 @@ class BulkEditService:
                         BulkRowError(item.row.row_no, FIELD_ROW, "同じ明細が既に登録されています。")
                     )
                     break
+
+
+def _check_import_context(account_id: int, context: ImportContext) -> None:
+    if context.account_id != account_id:
+        raise ValueError("import_context の口座IDが保存対象の口座と一致しません。")
+    if context.update_balance and context.balance_adoption is None:
+        raise ValueError("残高を更新するには balance_adoption が必要です。")
+
+
+def _check_balance_unchanged(session: Session, account_id: int, context: ImportContext) -> None:
+    """残高更新の前提確認。無効口座・残高の変化(楽観的排他)は全体エラー。"""
+    adoption = context.balance_adoption
+    assert adoption is not None  # _check_import_context で保証
+    account = session.get(Account, account_id)
+    if account is None:
+        raise EntityNotFoundError("口座が見つかりません。")
+    if not account.is_active:
+        raise ValidationError("無効な口座の残高は更新できません。再有効化してください。")
+    if account.current_balance != adoption.previous_balance:
+        raise ImportBalanceConflictError(
+            "口座残高が他の操作で変更されています。再取込してください。"
+        )
+
+
+def _record_import(session: Session, context: ImportContext, import_count: int) -> None:
+    """残高更新(選択時のみ)と取込履歴の登録。commit は呼出し側のトランザクション。"""
+    adoption = context.balance_adoption
+    if context.update_balance and adoption is not None:
+        account_repository = AccountRepository(session)
+        account = account_repository.get_by_id(context.account_id)
+        if account is None:  # pragma: no cover - 直前に確認済み
+            raise EntityNotFoundError("口座が見つかりません。")
+        previous_balance = account.current_balance
+        new_balance = normalize_money(adoption.balance, "残高")
+        account_repository.update_balance(account, new_balance)
+        get_logger("services.bulk_edit").info(
+            "CSV取込で残高を更新しました: account_id=%s previous_balance=%s new_balance=%s",
+            context.account_id,
+            previous_balance,
+            new_balance,
+        )
+    history_repository = CsvImportHistoryRepository(session)
+    history_repository.add(
+        CsvImportHistory(
+            account_id=context.account_id,
+            csv_format_id=context.csv_format_id,
+            file_name=context.file_name[:255],
+            import_count=import_count,
+            skip_count=context.skip_count,
+            error_count=context.error_count,
+            imported_at=datetime.now(),
+        )
+    )
+    history_repository.flush()
+
+
+def _log_import_failure(
+    account_id: int, import_count: int, context: ImportContext, reason: str
+) -> None:
+    """取込保存の失敗を件数と理由だけで記録する(CSVの行内容は出さない)。"""
+    get_logger("services.bulk_edit").warning(
+        "CSV取込の保存に失敗しました。全件rollbackしました: account_id=%s import=%s "
+        "skip=%s error=%s update_balance=%s reason=%s",
+        account_id,
+        import_count,
+        context.skip_count,
+        context.error_count,
+        context.update_balance,
+        reason,
+    )
 
 
 def _begin_write_lock(session: Session) -> None:

@@ -114,8 +114,8 @@ CSV処理 (app/csv)                 → reader / mapper / transformer / validato
 ## 3. 現在の実装状況（2026-12-12 調査時点）
 
 コミット: `74b71a2` Phase 0・1完了 → `a4a92c5` Phase 2 開発中。
-`f13a22e` Phase 2 設定・マスタ機能を完了 → `f3f1119` Phase 3 口座管理機能を完了 → `daddb91` Phase 4 明細・振替機能を完了 → 直後のコミット「Phase 5 明細一括編集機能を完了」（いずれも画面の手動確認済み）。
-`pytest`: 678 passed / `ruff check`・`ruff format --check`: クリーン / `mypy`（strict）: クリーン（Phase 5 完了時点）。タスクの進捗は [TASKS.md](TASKS.md) で管理する。
+`f13a22e` Phase 2 設定・マスタ機能を完了 → `f3f1119` Phase 3 口座管理機能を完了 → `daddb91` Phase 4 明細・振替機能を完了 → `1ff1a03` Phase 5 明細一括編集機能を完了 → 直後のコミット「Phase 6 CSVインポート機能を完了」（いずれも画面の手動確認済み。Phase 6 の「破棄してやり直す」修正のみ画面未確認）。
+`pytest`: 867 passed / `ruff check`・`ruff format --check`: クリーン / `mypy`（strict）: クリーン（Phase 6 完了時点）。タスクの進捗は [TASKS.md](TASKS.md) で管理する。
 
 ### 3.1 実装済み
 
@@ -129,25 +129,27 @@ CSV処理 (app/csv)                 → reader / mapper / transformer / validato
 | 5 | `schemas/bulk_edit.py`（BulkRowDraft: 対象口座は画面単位で固定、金額は符号付き、振替は対象口座側1行＋`transfer_account_id`、CHANGED/DELETED は読込時の `original` 必須）、`BulkEditService`（validate: 画面内・DB既存との重複、Q14＝1件でもエラーなら全件保存しない／save: `BEGIN IMMEDIATE` で検証と適用を同一トランザクション、削除→更新(memo退避2段階)→作成、方向・相手口座変更や区分変換は削除＋作成、楽観的排他で他操作の変更・削除を行エラー化）、`services/import_session_store.py`（Q6: トークン鍵・Lock・60分TTL・100件上限のプロセス内ストア、`schemas/csv_import.ImportDraft`）、画面 `/bulk-edit`（`views/bulk_edit.py`＋純粋ロジック `bulk_edit_model.py`、行ごとのNiceGUI要素で50行ずつ表示・読込上限1000行、`?draft=<token>` でCSV取込結果を NEW 行として受取、beforeunload とメニュー遷移の離脱警告。無効口座は選択不可＝再有効化が必要）、結合テスト `tests/integration/test_bulk_edit_flow.py` |
 | CSV基盤 | `app/csv/reader.py`、`transformer.py`（金額正規化・date_format・remove_chars・value_map・sign_by_column・combine_columns・`normalize_memo`・balance/currency）、`transform_rules.py`（ルール検証・種別の適用可能範囲・フォーム⇔ルール⇔JSON変換）、`validator.py`（ヘッダー・必須列） |
 | 横断基盤 | `pyproject.toml` で `docs/` を ruff 対象外に。`app/exceptions.py` に `DuplicateTransactionError` / `ReferencedMasterError` / `TransferConsistencyError` / `CsvRowError` / `BackupRestoreError` を追加。`app/services/_errors.py` の `translate_integrity_error`（CHECK は制約名、UNIQUE は列名集合で判定。FK違反は一律 `ReferencedMasterError`）。`app/logger.py`（`logs/app.log`、1MB×5世代、`FINANCE_LOG_PATH` で変更可、起動・終了・未処理例外を記録）。`app/components/` の `notification`（`error_message` ほか）/ `confirm_dialog`（二重実行防止）/ `page_header` / `data_table`（4状態、page_size 既定50、クライアント側ページング）/ `money_input`（`parse_money`・`format_money`・`MoneySign`、float不使用、小数3桁以上はエラー） |
+| 6 | `csv/mapper.py`（列→内部項目の対応付け、ヘッダー重複は CsvFormatError）、`csv/row_parser.py`（1行解析をプレビューと本取込で共通化。value_map の TRANSFER は行エラーにせず区分 TRANSFER として保持）、`validator.py` 拡張（本取込上限 `config.CSV_IMPORT_MAX_BYTES`=5MB・`CSV_IMPORT_MAX_ROWS`=5000 行＝Q7、金額方式×マッピング、参照列）、`CsvImportService`（analyze: 全行を READY / TRANSFER_CANDIDATE / DUPLICATE_EXISTING / DUPLICATE_IN_FILE / ERROR に分類、既存重複は `TransactionRepository.list_duplicate_keys` で日付範囲を1クエリ照会、残高採用は Q8 の規則、`to_import_draft`）、保存は Q9 により一括編集経由: `BulkEditService.save(..., import_context)` が明細・残高更新(選択時)・`csv_import_histories` 登録を1トランザクションで実行し、解析後の残高変化は `ImportBalanceConflictError`。画面 `/import`（`views/csv_import.py`＋`csv_import_model.py`、アップロード5MB、行別プレビュー・絞り込み、残高更新の選択、`/bulk-edit?draft=<token>` へ遷移）、`/bulk-edit` の取込モード（取込メタ・残高選択・振替先指定、Q10）。取込履歴の画面は作らない（Q15）。結合テスト `tests/integration/test_csv_import_flow.py` |
 
 ### 3.2 未実装（設計書 3.3 のファイル構成との差分）
 
-- `app/csv/mapper.py`
-- services: `csv_import_service`（取込保存・履歴・残高更新）、`dashboard_service`、`backup_service`
-- views: `dashboard.py`、`csv_import.py`（取込後に `ImportSessionStore` へ保存し `/bulk-edit?draft=<token>` へ遷移する導線も未実装）、`settings/backup.py`
+- services: `dashboard_service`、`backup_service`
+- views: `dashboard.py`、`settings/backup.py`
 - ヘッダーなしCSVで、列を列番号で指定する方式（列マッピング・`sign_by_column` 等の参照列とも未対応）
 - 既存 Service への `translate_integrity_error` の適用、既存画面への共通コンポーネントの適用
 - 依存: Plotly（ダッシュボード用）が未追加。
-- Phase 6〜8 は Repository 以外未着手。`/` は暫定の開発状況ページで、サイドメニューの `/import` はルート未登録。
+- Phase 7〜8 は未着手。`/` は暫定の開発状況ページ。
+- `CsvImportPreparationService` は旧来の準備用サービスとして残存（本取込は `CsvImportService` を使う）。
+- 負数の `△` / `▲` 表記は非対応（利用者判断で当面不要）。
 
 ### 3.3 設計書との食い違い・未充足（要対応）
 
 1. ~~変換ルールUI~~: P2-09・P2-10 で解消（画面の手動確認は未実施）。
 2. ~~transform_rule の検証不足~~: P2-06 で解消。`sign_by_column` / `combine_columns` の仕様は TASKS.md 5章 Q2 の決定を正とする。
 3. ~~変換種別の未実装~~: P2-07 で解消。
-4. **TRANSFER の扱い**: `CsvImportPreparationService` は INCOME/EXPENSE 以外を行エラーにする。設計書 9.7 では `value_map` で `TRANSFER` が指定された行は区分候補として表示し、保存前に振替先を要求する。
+4. ~~TRANSFER の扱い~~: P6-04・P6-10 で解消（本取込・プレビューとも振替候補として扱う）。
 5. ~~memo 正規化の不一致~~: P2-08 で解消。memo は必ず `app.csv.transformer.normalize_memo` を通す（連続空白を半角1つに圧縮・前後trim）。今後の取引登録 Service でも、保存前と重複照会前に必ず適用すること。
-6. **プレビューの制限**: `CsvPreviewService` は1MB・20行上限のサンプル用。本取込用の全行処理と、既存明細との重複照会（Repository経由）は `CsvImportService` 側で未実装（現状 `existing_keys` は呼出し側が渡す）。
+6. ~~プレビューの制限~~: P6-04・P6-05 で解消（`CsvPreviewService` は1MB・20行のサンプル用のまま、本取込は `CsvImportService`）。
 7. ~~カテゴリ業務ルール~~: P2-11・P2-12 で解消。
 8. **`csv_formats.currency_symbols`**: 設計書は NULL 可、実装は NOT NULL・既定 `'[]'`（実害は小さいが差分として認識しておく）。
 9. **CHECK制約名**: 命名規約により `ck_transactions_transaction_amount_nonzero` 等になり、設計書記載の `ck_transaction_amount_nonzero` と異なる。制約名でエラー変換する場合は実DBの名前を使うこと。一意制約 `uq_transaction_duplicate` は設計書どおり。

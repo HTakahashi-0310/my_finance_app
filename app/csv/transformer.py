@@ -45,6 +45,8 @@ def normalize_amount(value: str, csv_format: CsvFormatRead) -> Decimal:
         negative = normalized.startswith("(") and normalized.endswith(")")
         if negative:
             normalized = normalized[1:-1]
+    if negative and normalized.strip().startswith(("-", "+")):
+        raise CsvFormatError(f"金額「{value}」の符号が重複しています。")
     if csv_format.thousands_separator:
         normalized = normalized.replace(csv_format.thousands_separator, "")
     if csv_format.decimal_separator != ".":

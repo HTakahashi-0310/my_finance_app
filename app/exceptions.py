@@ -11,6 +11,10 @@ class ValidationError(ApplicationError):
     """入力値が業務上の検証条件を満たさない場合の例外。"""
 
 
+class ImportBalanceConflictError(ValidationError):
+    """CSV取込の残高が解析時から変わっている場合の例外(再取込が必要)。"""
+
+
 class EntityNotFoundError(ApplicationError):
     """指定されたエンティティが存在しない場合の例外。"""
 

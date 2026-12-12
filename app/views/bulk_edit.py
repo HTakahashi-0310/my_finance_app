@@ -14,7 +14,7 @@ from __future__ import annotations
 
 import math
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date, timedelta
 from typing import Any, Protocol
 
@@ -48,6 +48,7 @@ from app.schemas.bulk_edit import (
     BulkRowError,
     BulkRowState,
 )
+from app.schemas.csv_import import ImportDraft
 from app.schemas.master import CategoryRead
 from app.schemas.transaction import MAX_PAGE_SIZE, TransactionPage, TransactionSearchCriteria
 from app.services.account_service import AccountService
@@ -56,14 +57,24 @@ from app.services.category_service import CategoryService
 from app.services.import_session_store import get_import_session_store
 from app.services.transaction_service import TransactionService
 from app.views.bulk_edit_model import (
+    BALANCE_MISSING_TEXT,
+    HISTORY_NOTE,
+    IMPORT_BACK_PATH,
+    TRANSFER_SIGN_NOTE,
     BulkGrid,
     GridRow,
     GridSummary,
     RowErrors,
     apply_type_change,
+    can_save,
     category_enabled,
     count_error_rows,
     distribute_errors,
+    effective_update_balance,
+    format_balance_choice,
+    format_import_confirm_message,
+    format_import_meta,
+    is_balance_mismatch_error,
     row_from_draft,
     row_from_transaction,
     row_state,
@@ -280,6 +291,7 @@ def register_bulk_edit_page() -> None:
             "account_id": None,
             "draft_token": None,
             "draft_file": "",
+            "draft": None,
             "page": 1,
             "guard": False,
             "busy": False,
@@ -345,6 +357,36 @@ def register_bulk_edit_page() -> None:
         def clear_banner() -> None:
             banner.set_visibility(False)
             reload_button.set_visibility(False)
+            back_to_import_button.set_visibility(False)
+
+        def draft_update_balance() -> bool:
+            draft: ImportDraft | None = state["draft"]
+            return draft is not None and effective_update_balance(
+                draft.update_balance, draft.balance_adoption
+            )
+
+        def refresh_draft_panel() -> None:
+            draft: ImportDraft | None = state["draft"]
+            draft_panel.set_visibility(draft is not None)
+            if draft is None:
+                return
+            draft_meta_label.set_text(
+                format_import_meta(draft.source_file_name, draft.skip_count, draft.error_count)
+            )
+            adoption = draft.balance_adoption
+            balance_checkbox.set_enabled(adoption is not None and not state["busy"])
+            balance_label.set_text(
+                format_balance_choice(draft.update_balance, adoption)
+                if adoption is not None
+                else BALANCE_MISSING_TEXT
+            )
+
+        def on_balance_toggle(event: Any) -> None:
+            draft: ImportDraft | None = state["draft"]
+            if draft is None or state["syncing"]:
+                return
+            state["draft"] = replace(draft, update_balance=bool(event.value))
+            refresh_draft_panel()
 
         # --- 行の描画 ---
 
@@ -656,6 +698,7 @@ def register_bulk_edit_page() -> None:
             state["account_id"] = stored.account_id
             state["draft_token"] = token
             state["draft_file"] = stored.source_file_name
+            state["draft"] = stored
             account_select.set_value(stored.account_id)
             account_select.set_enabled(False)
             start_input.set_enabled(False)
@@ -663,6 +706,12 @@ def register_bulk_edit_page() -> None:
             load_button.set_visibility(False)
             rows = [row_from_draft(d, grid.new_key()) for d in stored.rows]
             reset_grid(rows)
+            state["syncing"] = True
+            try:
+                balance_checkbox.set_value(stored.update_balance)
+            finally:
+                state["syncing"] = False
+            refresh_draft_panel()
             set_banner(
                 f"CSV取込データ({stored.source_file_name or 'ファイル名なし'})の {len(rows)} 行を"
                 "新規行として読み込みました。保存するまでDBには登録されません。"
@@ -710,6 +759,7 @@ def register_bulk_edit_page() -> None:
 
         def set_busy(value: bool) -> None:
             state["busy"] = value
+            balance_checkbox.set_enabled(not value and state["draft"] is not None)
             for button in (
                 validate_button,
                 save_button,
@@ -736,7 +786,11 @@ def register_bulk_edit_page() -> None:
         def on_save_click() -> None:
             if state["busy"]:
                 return
-            if not grid.is_dirty():
+            if not can_save(
+                dirty=grid.is_dirty(),
+                import_mode=state["draft"] is not None,
+                update_balance=draft_update_balance(),
+            ):
                 notify_warning(NO_CHANGES_MESSAGE)
                 return
             set_busy(True)
@@ -748,9 +802,17 @@ def register_bulk_edit_page() -> None:
                 if errors:
                     set_banner(f"{SAVE_BLOCKED_MESSAGE}\n{banner.text}")
                 return
+            draft: ImportDraft | None = state["draft"]
+            message = (
+                format_import_confirm_message(
+                    grid.summary(), draft.update_balance, draft.balance_adoption
+                )
+                if draft is not None
+                else format_confirm_message(grid.summary())
+            )
             open_confirm_dialog(
                 "保存の確認",
-                format_confirm_message(grid.summary()),
+                message,
                 do_save,
                 confirm_label="保存する",
             )
@@ -760,13 +822,22 @@ def register_bulk_edit_page() -> None:
             if account_id is None or state["busy"]:
                 return
             build = grid.build_drafts()
+            draft: ImportDraft | None = state["draft"]
+            import_context = None
+            if draft is not None:
+                chosen = replace(draft, update_balance=draft_update_balance())
+                import_context = chosen.to_context()
             set_busy(True)
             try:
-                result = bulk_service.save(account_id, build.drafts)
+                result = bulk_service.save(account_id, build.drafts, import_context)
             except ApplicationError as error:
-                text, needs_reload = failure_text(error_message(error))
+                message = error_message(error)
+                text, needs_reload = failure_text(message)
                 set_banner(text)
-                reload_button.set_visibility(needs_reload)
+                reload_button.set_visibility(needs_reload and draft is None)
+                back_to_import_button.set_visibility(
+                    draft is not None and is_balance_mismatch_error(error)
+                )
                 notify_exception(error)
                 return
             except Exception as exc:
@@ -789,6 +860,8 @@ def register_bulk_edit_page() -> None:
             if token:
                 get_import_session_store().discard(token)
                 state["draft_token"] = None
+                state["draft"] = None
+                refresh_draft_panel()
                 account_select.set_enabled(True)
                 start_input.set_enabled(True)
                 end_input.set_enabled(True)
@@ -841,12 +914,28 @@ def register_bulk_edit_page() -> None:
                         "再読込", icon="refresh", on_click=on_load_click
                     ).props("no-caps color=warning")
                     reload_button.set_visibility(False)
+                    back_to_import_button = ui.button(
+                        "CSV取込画面へ戻る",
+                        icon="upload_file",
+                        on_click=lambda: navigate(IMPORT_BACK_PATH),
+                    ).props("no-caps color=warning")
+                    back_to_import_button.set_visibility(False)
                 ui.label(
                     "対象は有効な口座のみです。無効な口座の明細は、口座を再有効化してから編集してください。"
                 ).classes("text-xs text-slate-500")
 
             banner = ui.label("").classes("w-full")
             banner.set_visibility(False)
+
+            with ui.card().classes("w-full p-3 gap-1") as draft_panel:
+                draft_meta_label = ui.label("").classes("text-sm text-slate-700")
+                balance_checkbox = ui.checkbox(
+                    "口座残高をCSVの残高で更新する", on_change=on_balance_toggle
+                )
+                balance_label = ui.label("").classes("text-sm text-slate-700")
+                ui.label(HISTORY_NOTE + "(保存時)。").classes("text-xs text-slate-500")
+                ui.label(TRANSFER_SIGN_NOTE).classes("text-xs text-slate-500")
+            draft_panel.set_visibility(False)
 
             with ui.row().classes("w-full items-center gap-3"):
                 add_top_button = ui.button(

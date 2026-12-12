@@ -15,7 +15,7 @@ from decimal import Decimal
 
 from app.components.money_input import format_money, parse_money
 from app.csv.transformer import normalize_memo
-from app.exceptions import ValidationError
+from app.exceptions import ImportBalanceConflictError, ValidationError
 from app.models.enums import TransactionStatus, TransactionType
 from app.schemas.bulk_edit import (
     FIELD_AMOUNT,
@@ -30,6 +30,7 @@ from app.schemas.bulk_edit import (
     BulkRowOriginal,
     BulkRowState,
 )
+from app.schemas.csv_import import BalanceAdoption
 from app.schemas.transaction import TransactionRead
 
 # セルとして画面に表示する項目。これ以外(FIELD_ROW など)は行全体のエラーにする。
@@ -368,3 +369,73 @@ def apply_type_change(row: GridRow, new_type: TransactionType | None) -> None:
     row.category_id = None
     if not transfer_account_enabled(new_type):
         row.transfer_account_id = None
+
+
+# --- CSV取込(draft)モードの表示文言・保存可否 -------------------------------
+
+TRANSFER_SIGN_NOTE = (
+    "振替の方向は金額の符号で決まります。負は取込先口座からの出金、正は取込先口座への入金です。"
+    "振替の行は振替先口座を選択してください(取込先口座は選べません)。"
+)
+BALANCE_NOT_UPDATED_TEXT = "残高は更新しません"
+HISTORY_NOTE = "取込履歴を記録します"
+BALANCE_MISSING_TEXT = "残高列から採用できる行がないため、残高は更新できません。"
+IMPORT_BACK_PATH = "/import"
+
+
+def format_import_meta(file_name: str, skip_count: int, error_count: int) -> str:
+    """取込メタ情報の1行表示。"""
+    name = file_name or "ファイル名なし"
+    return f"取込ファイル: {name} / 重複のため除外 {skip_count} 件 / CSV上のエラー {error_count} 件"
+
+
+def format_balance_choice(update_balance: bool, adoption: BalanceAdoption | None) -> str:
+    """残高の更新の選択を表す文言(更新する場合は採用行と更新前後の残高)。"""
+    if not update_balance or adoption is None:
+        return BALANCE_NOT_UPDATED_TEXT
+    return (
+        f"採用行 {adoption.row_no} 行目、"
+        f"{format_money(adoption.previous_balance)} → {format_money(adoption.balance)}"
+    )
+
+
+def effective_update_balance(update_balance: bool, adoption: BalanceAdoption | None) -> bool:
+    """採用できる残高がなければ、更新の選択は無効として扱う。"""
+    return update_balance and adoption is not None
+
+
+def can_save(*, dirty: bool, import_mode: bool, update_balance: bool) -> bool:
+    """保存を実行できるか。取込モードでは、行がなくても残高更新があれば保存できる。"""
+    return dirty or (import_mode and update_balance)
+
+
+def format_import_confirm_message(
+    summary: GridSummary, update_balance: bool, adoption: BalanceAdoption | None
+) -> str:
+    """取込保存の確認文言。追加・変更・削除件数、残高更新の有無、履歴記録を示す。"""
+    if effective_update_balance(update_balance, adoption):
+        assert adoption is not None
+        balance_line = (
+            f"残高の更新あり({format_money(adoption.previous_balance)}"
+            f" → {format_money(adoption.balance)})"
+        )
+    else:
+        balance_line = "残高の更新なし"
+    lines = [
+        "次の内容でCSV取込を保存します。",
+        f"追加 {summary.new_count} 件 / 変更 {summary.changed_count} 件 / "
+        f"削除 {summary.deleted_count} 件",
+        balance_line,
+        HISTORY_NOTE,
+    ]
+    if summary.total == 0:
+        lines.append("保存する明細の行はありません。残高の更新と取込履歴のみ行います。")
+    lines.append(
+        "振替は出金側・入金側のペアで反映されます。1件でも失敗した場合は全体を取り消します。"
+    )
+    return "\n".join(lines)
+
+
+def is_balance_mismatch_error(error: BaseException) -> bool:
+    """残高が解析時から変わっていたことを示すエラーか(再取込の案内を出す)。"""
+    return isinstance(error, ImportBalanceConflictError)

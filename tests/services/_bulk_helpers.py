@@ -15,6 +15,7 @@ from app.schemas.bulk_edit import (
     BulkSaveResult,
     BulkValidationResult,
 )
+from app.schemas.csv_import import ImportContext
 from app.services.bulk_edit_service import BulkEditService
 from app.services.transaction_service import TransactionService
 
@@ -52,5 +53,10 @@ class AutoOriginalBulkService(BulkEditService):
     def validate(self, account_id: int, rows: Sequence[BulkRowDraft]) -> BulkValidationResult:
         return super().validate(account_id, self._fill(rows))
 
-    def save(self, account_id: int, rows: Sequence[BulkRowDraft]) -> BulkSaveResult:
-        return super().save(account_id, self._fill(rows))
+    def save(
+        self,
+        account_id: int,
+        rows: Sequence[BulkRowDraft],
+        import_context: ImportContext | None = None,
+    ) -> BulkSaveResult:
+        return super().save(account_id, self._fill(rows), import_context)
