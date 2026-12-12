@@ -9,6 +9,7 @@ from decimal import Decimal
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session, joinedload
 
+from app.models.master import Category
 from app.models.transaction import Transaction
 from app.repositories.base import BaseRepository
 
@@ -82,6 +83,58 @@ class TransactionRepository(BaseRepository[Transaction]):
             Transaction.id.desc(),
         )
         return self.session.scalars(statement).all()
+
+    def search(
+        self,
+        *,
+        account_id: int | None = None,
+        start_date: date | None = None,
+        end_date: date | None = None,
+        transaction_type: str | None = None,
+        category_id: int | None = None,
+        keyword: str | None = None,
+        offset: int = 0,
+        limit: int = 50,
+    ) -> tuple[Sequence[Transaction], int]:
+        """条件(AND)で明細を検索し、(該当ページの明細, 総件数)を返す。
+
+        取引日降順、ID降順。口座・カテゴリ・振替相手はeager loadする。
+        keywordはmemoの部分一致で、LIKEの特殊文字はエスケープする。
+        """
+        conditions = []
+        if account_id is not None:
+            conditions.append(Transaction.account_id == account_id)
+        if start_date is not None:
+            conditions.append(Transaction.transaction_date >= start_date)
+        if end_date is not None:
+            conditions.append(Transaction.transaction_date <= end_date)
+        if transaction_type is not None:
+            conditions.append(Transaction.type == transaction_type)
+        if category_id is not None:
+            conditions.append(Transaction.category_id == category_id)
+        if keyword:
+            escaped = keyword.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+            conditions.append(Transaction.memo.like(f"%{escaped}%", escape="\\"))
+
+        total = int(
+            self.session.scalar(
+                select(func.count()).select_from(Transaction).where(*conditions),
+            )
+            or 0
+        )
+        statement = (
+            select(Transaction)
+            .where(*conditions)
+            .options(
+                joinedload(Transaction.account),
+                joinedload(Transaction.category).joinedload(Category.parent),
+                joinedload(Transaction.linked_transaction).joinedload(Transaction.account),
+            )
+            .order_by(Transaction.transaction_date.desc(), Transaction.id.desc())
+            .offset(offset)
+            .limit(limit)
+        )
+        return self.session.scalars(statement).all(), total
 
     def find_duplicate(
         self,

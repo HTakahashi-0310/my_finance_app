@@ -215,7 +215,7 @@
 
 ### Phase 4: 明細管理と振替
 
-- [ ] **P4-01 schemas/transaction.py（取引DTO）**
+- [x] **P4-01 schemas/transaction.py（取引DTO）**
   - 対象Phase: Phase 4（設計書 3.3、4.3.4）
   - 目的: `TransactionCreate` / `TransactionUpdate` / `TransactionRead`（口座名・カテゴリ名・振替ペア情報含む）/ `TransactionSearchCriteria`（口座・期間・区分・カテゴリ・キーワード・ページ）/ `TransferCreate` / `TransferUpdate` を frozen dataclass で定義する。
   - 対象ファイル: `app/schemas/transaction.py`（新規）
@@ -223,7 +223,7 @@
   - 必要なテスト: mypy strict 通過、DTO単体テスト（任意）
   - 依存: なし
 
-- [ ] **P4-02 TransactionService: 検索・一覧（フィルター・ページング）**
+- [x] **P4-02 TransactionService: 検索・一覧（フィルター・ページング）**
   - 対象Phase: Phase 4（設計書 7.3 明細一覧）
   - 目的: 口座・期間・区分・カテゴリ・キーワードでの検索と、ページングまたは件数制限を提供する。
   - 対象ファイル: `app/services/transaction_service.py`（新規）、`app/repositories/transaction_repository.py`（検索クエリ追加。N+1回避の eager loading）
@@ -231,7 +231,7 @@
   - 必要なテスト: `tests/services/test_transaction_service.py` と repositories テストにフィルタ・ページング・eager loading
   - 依存: P4-01, P2-01
 
-- [ ] **P4-03 TransactionService: 収入・支出の登録（検証・重複）**
+- [x] **P4-03 TransactionService: 収入・支出の登録（検証・重複）**
   - 対象Phase: Phase 4（設計書 8.4、CLAUDE.md 2.3）
   - 目的: INCOME / EXPENSE の単一明細登録ユースケース。
   - 対象ファイル: `app/services/transaction_service.py`
@@ -239,7 +239,7 @@
   - 必要なテスト: 符号違い・金額0・カテゴリ区分不一致・無効カテゴリ・重複・TRANSFER拒否・memo空文字化
   - 依存: P4-01, P2-01, P2-08
 
-- [ ] **P4-04 TransactionService: 通常明細の更新・削除**
+- [x] **P4-04 TransactionService: 通常明細の更新・削除**
   - 対象Phase: Phase 4（設計書 8.4）
   - 目的: INCOME/EXPENSE 明細の編集・削除。
   - 対象ファイル: `app/services/transaction_service.py`
@@ -247,7 +247,7 @@
   - 必要なテスト: 更新の重複衝突、振替片側操作の拒否、削除後残高不変
   - 依存: P4-03
 
-- [ ] **P4-05 TransferService: 振替ペアの作成**
+- [x] **P4-05 TransferService: 振替ペアの作成**
   - 対象Phase: Phase 4（設計書 8.4、CLAUDE.md 2.4）
   - 目的: 振替の2明細を同一DBトランザクションで生成する。
   - 対象ファイル: `app/services/transfer_service.py`（新規）、`app/repositories/transaction_repository.py`（必要最小限）
@@ -255,7 +255,7 @@
   - 必要なテスト: ペア整合（符号・金額・日付・相互リンク）、同一口座拒否、片側重複でのrollback（片側のみ残らない）、両口座の有効性検証
   - 依存: P4-01, P2-01, P2-02
 
-- [ ] **P4-06 TransferService: 振替ペアの更新・削除**
+- [x] **P4-06 TransferService: 振替ペアの更新・削除**
   - 対象Phase: Phase 4（設計書 8.4）
   - 目的: ペア単位の編集・削除。
   - 対象ファイル: `app/services/transfer_service.py`
@@ -263,7 +263,7 @@
   - 必要なテスト: 編集がペア両方へ反映、削除で2件とも消える、不整合データでの拒否、更新失敗時の両件rollback
   - 依存: P4-05
 
-- [ ] **P4-07 通常明細⇔振替の区分変換**
+- [x] **P4-07 通常明細⇔振替の区分変換**
   - 対象Phase: Phase 4（設計書 8.4）
   - 目的: 通常明細→振替、振替→通常明細の区分変更を「既存削除＋新規作成」相当の専用処理として提供する。
   - 対象ファイル: `app/services/transfer_service.py`（または `transaction_service.py` から委譲）
@@ -271,7 +271,7 @@
   - 必要なテスト: 変換成功、作成側の失敗（重複・カテゴリ不正）で元データ保全、ペア片側が残らないこと
   - 依存: P4-04, P4-06
 
-- [ ] **P4-08 共通コンポーネント: category_selector**
+- [x] **P4-08 共通コンポーネント: category_selector**
   - 対象Phase: Phase 4（設計書 7.2）
   - 目的: INCOME/EXPENSE に応じてカテゴリを絞り込むセレクタ（階層表示）。
   - 対象ファイル: `app/components/category_selector.py`
@@ -279,7 +279,7 @@
   - 必要なテスト: 選択肢生成関数のテスト
   - 依存: P2-03
 
-- [ ] **P4-09 共通コンポーネント: transaction_form**
+- [x] **P4-09 共通コンポーネント: transaction_form**
   - 対象Phase: Phase 4（設計書 7.2、7.3）
   - 目的: 取引区分で項目を切替える入力フォーム（INCOME/EXPENSE: 口座・日付・金額・カテゴリ・memo、TRANSFER: 振替元・振替先・日付・金額・memo）。
   - 対象ファイル: `app/components/transaction_form.py`
@@ -287,7 +287,7 @@
   - 必要なテスト: フォーム値→DTO 変換関数のテスト（符号決定・TRANSFER の絶対額）
   - 依存: P2-05, P3-04, P4-01, P4-08
 
-- [ ] **P4-10 明細一覧画面（/transactions）: 一覧・フィルター**
+- [x] **P4-10 明細一覧画面（/transactions）: 一覧・フィルター**
   - 対象Phase: Phase 4（設計書 6.1、7.3）
   - 目的: `/transactions` ルートとフィルター（口座・期間・区分・カテゴリ・キーワード）、ページング、明細テーブルを実装する。
   - 対象ファイル: `app/views/transactions.py`（新規）、`app/main.py`
@@ -295,7 +295,7 @@
   - 必要なテスト: 手動確認手順（Service は P4-02）
   - 依存: P2-04, P3-04, P4-02, P4-08
 
-- [ ] **P4-11 明細一覧画面: 登録・編集・削除ダイアログ**
+- [x] **P4-11 明細一覧画面: 登録・編集・削除ダイアログ**
   - 対象Phase: Phase 4（設計書 7.3、8.4）
   - 目的: 新規登録（収入・支出・振替）、編集、削除確認ダイアログを実装する。
   - 対象ファイル: `app/views/transactions.py`
@@ -303,7 +303,7 @@
   - 必要なテスト: 手動確認手順（Service は P4-03〜P4-07）
   - 依存: P4-03, P4-04, P4-06, P4-07, P4-09, P4-10
 
-- [ ] **P4-12 結合テスト: 振替ペアのrollback・全区分操作**
+- [x] **P4-12 結合テスト: 振替ペアのrollback・全区分操作**
   - 対象Phase: Phase 4（設計書 12.3）
   - 目的: 振替保存時のrollback、INCOME/EXPENSE/TRANSFER を通した結合テスト。
   - 対象ファイル: `tests/integration/test_transfer_flow.py`（新規）
@@ -598,7 +598,7 @@
   （P2-06, P2-07, P2-09）
 - Q3 【決定 2026-12-12: 空白は詰める】memo 正規化: None→空文字。全角スペース・タブ・改行を含む連続空白を半角スペース1つに詰め、前後の空白を除去する。全角英数字の半角化などそれ以外の変換は行わない。保存値と重複キーは同一関数で生成する。（P2-08）
 - Q4 【決定 2026-12-12: 推奨案を採用（ユーザーから異論なし）】無効化済み口座に対する残高手動更新・明細登録・CSV取込は、いずれも `ValidationError` で拒否する。口座を再有効化すれば操作可能。一覧・既存明細の参照・口座の編集（名称等）・再有効化は可能。セレクタは有効口座のみを選択肢にする（編集中の既存明細が無効口座を参照している場合の表示は可）。（P3-03, P3-04, P4-03）
-- Q5 明細一覧のページング方式・既定件数（設計書 7.3 は「ページングまたは表示件数制限」のどちらでもよいと記載）。（P4-02, P4-10）
+- Q5 【決定 2026-12-12: 提案どおり（ユーザーから異論なし）】明細一覧はサーバー側ページング（Repository で LIMIT/OFFSET、総件数も取得）。既定 50 件/ページ。並び順は取引日の降順、次に ID の降順。（P4-02, P4-10）
 - Q6 CSV→一括編集の一時状態の保持先（設計書 6.3 は「サーバー側の一時状態または画面状態」）: NiceGUI の client/user storage か、プロセス内ストアか。複数タブ・ブラウザ更新時の扱い。（P5-03）
 - Q7 CSVファイルサイズ上限・取込最大行数の値（設計書 9.7 は「上限を設定する」のみで値なし。プレビューは現状1MB・20行）。（P6-03, P6-04）
 - Q8 CSV残高列の採用行ルール（設計書 7.3・9.7 は「採用する行と更新後残高をプレビューに明示」のみ）: 最終行／日付最新行／利用者が行選択のいずれか。取込対象外（重複行）の残高を採用対象に含めるか。（P6-06）

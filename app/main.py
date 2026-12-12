@@ -8,6 +8,7 @@ from app import __version__
 from app.logger import get_logger, setup_logging, shutdown_logging
 from app.views.accounts import register_account_page
 from app.views.settings import register_settings_pages
+from app.views.transactions import register_transaction_page
 
 
 @ui.page("/", title="口座管理アプリ", language="ja")
@@ -30,6 +31,7 @@ def phase_status_page() -> None:
 
 
 register_account_page()
+register_transaction_page()
 register_settings_pages()
 
 setup_logging()

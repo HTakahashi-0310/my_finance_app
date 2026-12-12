@@ -23,11 +23,9 @@ from app.schemas.account import (
     AccountUpdate,
 )
 from app.services._errors import translate_integrity_error
+from app.services._money import normalize_money
 
 # NUMERIC(15,2): 整数部13桁・小数部2桁。
-_MAX_BALANCE = Decimal("9999999999999.99")
-_MIN_BALANCE = -_MAX_BALANCE
-_CENT = Decimal("0.01")
 
 
 class AccountService:
@@ -176,16 +174,7 @@ class AccountService:
 
         float・bool・非有限値・小数3桁以上・NUMERIC(15,2)範囲外は ValidationError。
         """
-        if not isinstance(value, Decimal):
-            raise ValidationError("残高は数値(Decimal)で指定してください。")
-        if not value.is_finite():
-            raise ValidationError("残高に有効な数値を入力してください。")
-        quantized = value.quantize(_CENT)
-        if quantized != value:
-            raise ValidationError("残高は小数第2位までで入力してください。")
-        if not _MIN_BALANCE <= quantized <= _MAX_BALANCE:
-            raise ValidationError("残高が扱える範囲を超えています。")
-        return quantized
+        return normalize_money(value, "残高")
 
     @staticmethod
     def _require_master(
