@@ -6,6 +6,7 @@ from collections.abc import Set
 from datetime import date
 from decimal import Decimal
 
+from app.csv.transformer import normalize_memo
 from app.schemas.csv_import import (
     CsvImportCandidate,
     CsvImportPreparationResult,
@@ -54,13 +55,14 @@ class CsvImportPreparationService:
         transaction_date = self._parse_date(row.transaction_date, errors)
         transaction_type = self._validate_transaction_type(row.transaction_type, row.amount, errors)
         amount = self._validate_amount(row.amount, errors)
+        memo = normalize_memo(row.memo)
         duplicate_key: TransactionDuplicateKey | None = None
         if not errors and transaction_date is not None and amount is not None:
             duplicate_key = TransactionDuplicateKey(
                 account_id=account_id,
                 transaction_date=transaction_date,
                 amount=amount,
-                memo=self._normalize_memo(row.memo),
+                memo=memo,
             )
         status = CsvImportRowStatus.ERROR
         if duplicate_key is not None:
@@ -77,7 +79,7 @@ class CsvImportPreparationService:
             transaction_date=transaction_date,
             transaction_type=transaction_type,
             amount=amount,
-            memo=self._normalize_memo(row.memo),
+            memo=memo,
             status=status,
             errors=tuple(errors),
             duplicate_key=duplicate_key,
@@ -123,7 +125,3 @@ class CsvImportPreparationService:
             if value != expected:
                 errors.append("取引区分と金額の符号が一致しません。")
         return value
-
-    @staticmethod
-    def _normalize_memo(value: str) -> str:
-        return " ".join(value.split())

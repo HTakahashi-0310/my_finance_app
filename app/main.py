@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
-from nicegui import ui
+from nicegui import app, ui
 
 from app import __version__
+from app.logger import get_logger, setup_logging, shutdown_logging
 from app.views.settings import register_settings_pages
 
 
@@ -28,6 +29,27 @@ def phase_status_page() -> None:
 
 
 register_settings_pages()
+
+setup_logging()
+logger = get_logger("app.main")
+
+
+def _on_startup() -> None:
+    logger.info("アプリを起動しました (version=%s)", __version__)
+
+
+def _on_shutdown() -> None:
+    logger.info("アプリを終了します")
+    shutdown_logging()
+
+
+def _on_exception(exception: BaseException) -> None:
+    logger.error("未処理例外", exc_info=exception)
+
+
+app.on_startup(_on_startup)
+app.on_shutdown(_on_shutdown)
+app.on_exception(_on_exception)
 
 
 def run() -> None:

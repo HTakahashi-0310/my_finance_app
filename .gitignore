@@ -33,6 +33,7 @@ coverage.xml
 *.swp
 *.swo
 *~
+*.code-workspace
 
 # Operating system
 .DS_Store
@@ -55,7 +56,7 @@ backups/
 *.bak
 
 # Logs
-logs/*.log
+logs/
 *.log
 
 # Alembic temporary files

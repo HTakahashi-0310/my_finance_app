@@ -147,3 +147,23 @@ def test_missing_required_header_is_rejected() -> None:
             content="日付,摘要\n2026-12-01,昼食\n".encode(),
             csv_format=target,
         )
+
+
+def test_preview_and_preparation_share_memo_and_duplicate_key() -> None:
+    from app.services.csv_import_preparation_service import CsvImportPreparationService
+
+    target = csv_format(
+        columns=(
+            column(1, "日付", CsvFieldName.TRANSACTION_DATE),
+            column(2, "金額", CsvFieldName.AMOUNT),
+            column(3, "摘要", CsvFieldName.MEMO),
+        )
+    )
+    content = '日付,金額,摘要\n2026-12-01,-500,"  昼食\u3000\u3000 弁当\t"\n'.encode()
+    preview = CsvPreviewService().preview(file_name="s.csv", content=content, csv_format=target)
+    assert preview.rows[0].memo == "昼食 弁当"
+    result = CsvImportPreparationService().prepare(account_id=1, preview=preview)
+    candidate = result.candidates[0]
+    assert candidate.memo == preview.rows[0].memo
+    assert candidate.duplicate_key is not None
+    assert candidate.duplicate_key.memo == candidate.memo

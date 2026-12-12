@@ -13,6 +13,7 @@ from urllib.parse import quote
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_DATA_DIR = PROJECT_ROOT / "data"
 DEFAULT_DATABASE_PATH = DEFAULT_DATA_DIR / "finance.db"
+DEFAULT_LOG_PATH = PROJECT_ROOT / "logs" / "app.log"
 
 
 def sqlite_url_from_path(database_path: Path) -> str:
@@ -30,6 +31,7 @@ class Settings:
     """アプリケーションの実行時設定。"""
 
     database_path: Path
+    log_path: Path = DEFAULT_LOG_PATH
 
     @property
     def database_url(self) -> str:
@@ -46,7 +48,10 @@ def load_settings() -> Settings:
     else:
         database_path = DEFAULT_DATABASE_PATH
 
-    return Settings(database_path=database_path.resolve())
+    configured_log_path = os.getenv("FINANCE_LOG_PATH")
+    log_path = Path(configured_log_path).expanduser() if configured_log_path else DEFAULT_LOG_PATH
+
+    return Settings(database_path=database_path.resolve(), log_path=log_path.resolve())
 
 
 settings = load_settings()

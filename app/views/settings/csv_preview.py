@@ -55,6 +55,8 @@ def open_csv_preview_dialog(
                     {"name": "amount", "label": "金額", "field": "amount"},
                     {"name": "type", "label": "区分", "field": "type"},
                     {"name": "memo", "label": "摘要", "field": "memo"},
+                    {"name": "balance", "label": "残高", "field": "balance"},
+                    {"name": "currency", "label": "通貨", "field": "currency"},
                     {"name": "status", "label": "結果", "field": "status"},
                 ]
                 rows = [
@@ -64,6 +66,8 @@ def open_csv_preview_dialog(
                         "amount": str(row.amount) if row.amount is not None else "-",
                         "type": row.transaction_type or "-",
                         "memo": row.memo or "-",
+                        "balance": str(row.balance) if row.balance is not None else "-",
+                        "currency": row.currency or "-",
                         "status": "正常" if row.is_valid else " / ".join(row.errors),
                     }
                     for row in result.rows

@@ -2,7 +2,7 @@
 
 Python、NiceGUI、SQLAlchemy、SQLiteを使用する、Windows向けのローカル口座管理アプリです。
 
-この時点で実装されているのは、設計書のPhase 0およびPhase 1です。
+この時点で実装されているのは、設計書のPhase 0・Phase 1、およびPhase 2の大半（設定系画面とCSV基盤）です。詳細な現状と業務ルールは `CLAUDE.md` と `docs/spec_base.md` を参照してください。
 
 ## 実装済みの範囲
 
@@ -33,23 +33,24 @@ Python、NiceGUI、SQLAlchemy、SQLiteを使用する、Windows向けのロー�
 - commitしないRepository基盤
 - 一時SQLite DBを使用するテスト
 
+### Phase 2: 設定系機能（大半）
+
+- 画面: `/settings`、`/settings/account-types`、`/settings/owners`、`/settings/categories`、`/settings/csv-formats`（サンプルCSVプレビュー付き）
+- Service: AccountType、Owner、Category、CsvFormat、CsvPreview、CsvImportPreparation
+- CSV基盤: `app/csv` の reader、transformer、validator
+- マイグレーション: `0001_initial_schema`、`0002_csv_format_v3_settings`
+
 ## 未実装の範囲
 
-次の機能は後続Phaseの対象であり、まだ実装されていません。
+主な未実装機能は次のとおりです（詳細は `CLAUDE.md` の3.2を参照）。
 
-- 設定画面
-- 口座種、名義、カテゴリのCRUD Serviceと画面
-- CSVフォーマット管理画面
-- 口座管理画面
-- 残高手動更新Service
-- 明細管理画面
-- 収入・支出のService
-- 振替ペアの作成、更新、削除Service
+- 口座管理（Service・画面）
+- 明細管理（収入・支出）と振替ペアの作成・更新・削除
 - 明細一括編集
-- CSV読込、変換、検証、プレビュー
+- CSV取込保存（取込履歴・残高更新）
 - ダッシュボード
 - バックアップと復元
-- 本番向けログ整備
+- ロギング整備
 
 ## 動作環境
 
@@ -64,56 +65,16 @@ Python、NiceGUI、SQLAlchemy、SQLiteを使用する、Windows向けのロー�
 
 ```text
 my_finance_app/
-├── .gitignore
-├── .python-version
-├── README.md
-├── alembic.ini
-├── pyproject.toml
-├── requirements.txt
-├── run.bat
-├── app/
-│   ├── __init__.py
-│   ├── config.py
-│   ├── database.py
-│   ├── main.py
-│   ├── seed.py
-│   ├── models/
-│   │   ├── __init__.py
-│   │   ├── account.py
-│   │   ├── base.py
-│   │   ├── csv_format.py
-│   │   ├── enums.py
-│   │   ├── master.py
-│   │   └── transaction.py
-│   └── repositories/
-│       ├── __init__.py
-│       ├── account_repository.py
-│       ├── base.py
-│       ├── csv_format_repository.py
-│       ├── master_repository.py
-│       └── transaction_repository.py
-├── alembic/
-│   ├── env.py
-│   ├── script.py.mako
-│   └── versions/
-│       └── 0001_initial_schema.py
-├── data/
-│   └── .gitkeep
+├── app/            # config, database, main, seed, exceptions, models, repositories,
+│                   # schemas, services, views, csv
+├── alembic/        # マイグレーション（versions/ に 0001, 0002）
+├── tests/          # pytest（services/, repositories/, migrations/ など）
+├── data/           # SQLite DB（Git管理外）
 ├── logs/
-│   └── .gitkeep
-└── tests/
-    ├── __init__.py
-    ├── conftest.py
-    ├── test_database.py
-    ├── test_migrations.py
-    ├── test_models_constraints.py
-    ├── test_seed.py
-    └── repositories/
-        ├── __init__.py
-        ├── test_account_repository.py
-        ├── test_csv_format_repository.py
-        ├── test_master_repository.py
-        └── test_transaction_repository.py
+├── docs/           # 設計書（spec_base.md）
+├── run.bat
+├── pyproject.toml
+└── requirements.txt
 ```
 
 ## 1. 仮想環境の作成
@@ -195,7 +156,7 @@ python -m alembic current
 期待されるrevision:
 
 ```text
-0001_initial_schema (head)
+0002_csv_format_v3_settings (head)
 ```
 
 初期マイグレーションは空DBへの新規導入用です。既存DBに同名テーブルがある場合は、そのまま適用しないでください。
@@ -256,69 +217,32 @@ python -m app.main
 .\run.bat
 ```
 
-初期画面はPhase 0・1の起動確認用です。業務画面はまだ実装されていません。
+設定系の画面（`/settings` 以下）は利用できます。口座・明細・取込・ダッシュボードなどの業務画面は未実装で、`/` は暫定の開発状況ページです。
+
+`run.bat` は `alembic upgrade head` を実行してから `python -m app.main` を起動します。
 
 既定のアクセス先は `http://127.0.0.1:8080` です。停止する場合は、起動したコンソールで `Ctrl+C` を押します。
 
-## 8. テスト実行
+## 8. テストと品質確認
+
+次の4コマンドがすべて成功することを確認します。
 
 ```powershell
-python -m pytest -v
-```
-
-ファイル単位で実行する場合:
-
-```powershell
-python -m pytest tests\test_database.py -v
-python -m pytest tests\test_migrations.py -v
-python -m pytest tests\test_models_constraints.py -v
-python -m pytest tests\test_seed.py -v
-python -m pytest tests\repositories -v
-```
-
-テストはpytestの一時ディレクトリにSQLite DBを作成し、通常の `data\finance.db` は使用しません。
-
-## 9. Ruff
-
-```powershell
-python -m ruff check .
-python -m ruff format --check .
+.venv\Scripts\python.exe -m pytest -q
+.venv\Scripts\python.exe -m ruff check .
+.venv\Scripts\python.exe -m ruff format --check .
+.venv\Scripts\python.exe -m mypy
 ```
 
 自動整形する場合:
 
 ```powershell
-python -m ruff format .
+.venv\Scripts\python.exe -m ruff format .
 ```
 
-## 10. mypy
+テストはpytestの一時DB／インメモリDBを使用し、通常の `data\finance.db` は使用しません。`docs/` はRuffの対象外です。
 
-```powershell
-python -m mypy app tests
-```
-
-## 11. 構文確認
-
-```powershell
-python -m compileall app tests alembic
-```
-
-成功時は構文エラーが表示されません。
-
-## 12. 推奨確認順序
-
-```powershell
-python -m compileall app tests alembic
-python -m ruff format --check .
-python -m ruff check .
-python -m mypy app tests
-python -m pytest -v
-python -m alembic upgrade head
-python -m app.seed
-python -m app.main
-```
-
-## 13. 主なDB制約
+## 9. 主なDB制約
 
 ### 口座種と名義
 
@@ -362,13 +286,13 @@ python -m app.main
 - 変換ルールはJSON文字列として保存
 - Python式や任意コードを実行しない
 
-## 14. Repositoryとトランザクション
+## 10. Repositoryとトランザクション
 
 Repositoryは `commit`、`rollback`、業務検証、NiceGUI操作を行いません。必要に応じて `flush` できます。
 
 トランザクション境界はApplication Serviceまたは独立ユースケースが管理します。Phase 1では、seedが独立ユースケースとしてcommitとrollbackを管理します。
 
-## 15. トラブルシューティング
+## 11. トラブルシューティング
 
 ### `No module named app`
 
@@ -406,11 +330,11 @@ python -m pip install -r requirements.txt
 .\.venv\Scripts\python.exe -m app.main
 ```
 
-## 16. DBファイルの取扱い
+## 12. DBファイルの取扱い
 
 SQLite DB、バックアップ、ログはGitへ追加しません。利用者データを含むSQLite DBをソースコードリポジトリへcommitしないでください。
 
-## 17. 次Phaseへの拡張方針
+## 13. 次Phaseへの拡張方針
 
 依存方向は次を維持します。
 

@@ -8,6 +8,7 @@ from typing import Any
 
 from nicegui import ui
 
+from app.components.notification import notify_exception, notify_warning
 from app.database import SessionLocal
 from app.exceptions import ApplicationError
 from app.layout import app_layout
@@ -16,7 +17,6 @@ from app.models.enums import (
     CsvFieldName,
     CsvNegativeFormat,
     CsvQuotingMode,
-    CsvTransformType,
 )
 from app.schemas.csv_format import (
     CsvFormatColumnCreate,
@@ -27,6 +27,7 @@ from app.schemas.csv_format import (
     CsvFormatUpdate,
 )
 from app.services.csv_format_service import CsvFormatService
+from app.views.settings.csv_format_rules import TransformRuleEditor
 from app.views.settings.csv_preview import open_csv_preview_dialog
 
 _ENCODING_OPTIONS = {
@@ -72,16 +73,6 @@ def field_options(amount_mode: CsvAmountMode) -> dict[str, str]:
         options[CsvFieldName.DEBIT_AMOUNT.value] = "支出金額 (debit_amount)"
         options[CsvFieldName.CREDIT_AMOUNT.value] = "収入金額 (credit_amount)"
     return options
-
-
-_TRANSFORM_OPTIONS = {
-    "": "変換なし",
-    CsvTransformType.VALUE_MAP.value: "値マッピング",
-    CsvTransformType.DATE_FORMAT.value: "日付形式",
-    CsvTransformType.REMOVE_CHARS.value: "文字除去",
-    CsvTransformType.SIGN_BY_COLUMN.value: "別列による符号判定",
-    CsvTransformType.COMBINE_COLUMNS.value: "複数列の結合",
-}
 
 
 def register_csv_format_page() -> None:
@@ -385,21 +376,6 @@ def register_csv_format_page() -> None:
                 return ""
             return json.dumps(rule, ensure_ascii=False, indent=2, sort_keys=True)
 
-        def parse_transform_rule(
-            transform_type: str,
-            rule_text: str,
-        ) -> dict[str, Any] | None:
-            if transform_type == "":
-                return None
-            stripped = rule_text.strip()
-            if not stripped:
-                return {"type": transform_type}
-            parsed = json.loads(stripped)
-            if not isinstance(parsed, dict):
-                raise ValueError("変換ルールはJSONオブジェクトで入力してください。")
-            parsed["type"] = transform_type
-            return parsed
-
         def open_column_form(
             csv_format_id: int,
             amount_mode: CsvAmountMode,
@@ -432,32 +408,18 @@ def register_csv_format_page() -> None:
                     .props("outlined")
                     .classes("w-full")
                 )
-                selected_transform = (
-                    str(entity.transform_rule.get("type", ""))
-                    if entity and entity.transform_rule
-                    else ""
+                initial_field = entity.field_name if entity else CsvFieldName.TRANSACTION_DATE
+                ui.label("変換ルール").classes("text-base font-bold text-slate-700")
+                rule_editor = TransformRuleEditor(
+                    field_name=initial_field,
+                    amount_mode=amount_mode,
+                    rule=entity.transform_rule if entity else None,
                 )
-                transform_select = (
-                    ui.select(
-                        options=_TRANSFORM_OPTIONS,
-                        value=selected_transform,
-                        label="変換種別",
-                    )
-                    .props("outlined")
-                    .classes("w-full")
+                field_select.on_value_change(
+                    lambda event: rule_editor.set_field(CsvFieldName(str(event.value)))
                 )
-                rule_input = (
-                    ui.textarea(
-                        "変換ルールJSON",
-                        value=transform_rule_text(entity.transform_rule if entity else None),
-                        placeholder='例: {"format": "%Y/%m/%d"}',
-                    )
-                    .props("outlined autogrow")
-                    .classes("w-full font-mono")
-                )
-                ui.label(
-                    "typeは変換種別から設定されます。任意コードや式は実行されません。"
-                ).classes("text-xs text-amber-700")
+                with ui.column().classes("w-full gap-3 rounded-lg bg-slate-50 p-4"):
+                    rule_editor.build()
                 with ui.grid(columns=2).classes("w-full gap-4 max-sm:grid-cols-1"):
                     required_checkbox = ui.checkbox(
                         "必須列",
@@ -474,15 +436,13 @@ def register_csv_format_page() -> None:
                     )
 
                 def save_column() -> None:
+                    save_button.disable()
                     try:
-                        transform_rule = parse_transform_rule(
-                            str(transform_select.value or ""),
-                            rule_input.value or "",
-                        )
+                        transform_rule = rule_editor.get_rule()
                         field_name = CsvFieldName(str(field_select.value))
                         sort_order = int(sort_order_input.value or 0)
                         if entity is None:
-                            service.add_column(
+                            saved = service.add_column(
                                 csv_format_id,
                                 CsvFormatColumnCreate(
                                     csv_column_name=column_name_input.value or "",
@@ -494,7 +454,7 @@ def register_csv_format_page() -> None:
                             )
                             message = "列マッピングを登録しました。"
                         else:
-                            service.update_column(
+                            saved = service.update_column(
                                 entity.id,
                                 CsvFormatColumnUpdate(
                                     csv_column_name=column_name_input.value or "",
@@ -505,26 +465,21 @@ def register_csv_format_page() -> None:
                                 ),
                             )
                             message = "列マッピングを更新しました。"
-                    except json.JSONDecodeError:
-                        ui.notify(
-                            "変換ルールJSONの形式が不正です。",
-                            type="negative",
-                            position="top",
-                        )
+                    except (ValueError, ApplicationError) as error:
+                        save_button.enable()
+                        notify_exception(error)
                         return
-                    except ValueError as error:
-                        ui.notify(str(error), type="negative", position="top")
-                        return
-                    except ApplicationError as error:
-                        notify_error(error)
-                        return
+                    for warning in saved.warnings:
+                        notify_warning(warning)
                     dialog.close()
                     ui.notify(message, type="positive", position="top")
                     open_mapping_dialog(csv_format_id)
 
                 with ui.row().classes("w-full justify-end gap-3"):
                     ui.button("キャンセル", on_click=dialog.close).props("flat no-caps")
-                    ui.button("保存", icon="save", on_click=save_column).props("no-caps")
+                    save_button = ui.button("保存", icon="save", on_click=save_column).props(
+                        "no-caps"
+                    )
             dialog.open()
 
         def open_delete_column_confirmation(

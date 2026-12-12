@@ -2,11 +2,12 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
 from typing import TypedDict
 
 from nicegui import ui
 
+from app.components.confirm_dialog import open_confirm_dialog
+from app.components.notification import notify_exception
 from app.database import SessionLocal
 from app.exceptions import ApplicationError
 from app.layout import app_layout
@@ -44,7 +45,7 @@ def register_category_page() -> None:
         }
 
         def notify_error(error: ApplicationError) -> None:
-            ui.notify(str(error), type="negative", position="top")
+            notify_exception(error)
 
         def display_order_value(value: float | int | None) -> int:
             if value is None:
@@ -127,6 +128,9 @@ def register_category_page() -> None:
                 )
 
                 def save() -> None:
+                    if not save_button.enabled:
+                        return
+                    save_button.disable()
                     try:
                         category_type = CategoryType(str(type_select.value))
                         parent_id = (
@@ -162,6 +166,7 @@ def register_category_page() -> None:
                                 type="negative",
                                 position="top",
                             )
+                        save_button.enable()
                         return
                     dialog.close()
                     ui.notify(message, type="positive", position="top")
@@ -169,8 +174,44 @@ def register_category_page() -> None:
 
                 with ui.row().classes("w-full justify-end gap-3"):
                     ui.button("キャンセル", on_click=dialog.close).props("flat no-caps")
-                    ui.button("保存", icon="save", on_click=save).props("no-caps")
+                    save_button = ui.button("保存", icon="save", on_click=save).props("no-caps")
             dialog.open()
+
+        def descendant_lines(descendants: tuple[CategoryRead, ...]) -> str:
+            parents = {item.id: item.parent_id for item in descendants}
+
+            def depth(item: CategoryRead) -> int:
+                level = 1
+                parent_id = item.parent_id
+                while parent_id in parents:
+                    level += 1
+                    parent_id = parents[parent_id]
+                return level
+
+            return "\n".join(f"{'　' * (depth(item) - 1)}└ {item.name}" for item in descendants)
+
+        def open_cascade_confirmation(
+            entity: CategoryRead,
+            descendants: tuple[CategoryRead, ...],
+        ) -> None:
+            def deactivate_all() -> None:
+                service.deactivate_category(entity.id, cascade=True)
+                ui.notify(
+                    f"「{entity.name}」と子カテゴリを無効化しました。",
+                    type="positive",
+                    position="top",
+                )
+                category_list.refresh()
+
+            open_confirm_dialog(
+                "子カテゴリもまとめて無効化",
+                f"「{entity.name}」には有効な子カテゴリがあります。\n"
+                f"{descendant_lines(descendants)}\n"
+                "これらもまとめて無効化しますか?",
+                deactivate_all,
+                confirm_label="子カテゴリもまとめて無効化",
+                danger=True,
+            )
 
         def open_status_confirmation(entity: CategoryRead) -> None:
             activating = not entity.is_active
@@ -181,18 +222,25 @@ def register_category_page() -> None:
                 ui.label(f"「{entity.name}」を{action_label}しますか?")
                 if not activating:
                     ui.label(
-                        "この操作は対象カテゴリだけを無効化します。子カテゴリの状態は変更しません。"
+                        "有効な子カテゴリがある場合は、次の画面で一括無効化するか選択できます。"
                     ).classes("text-sm text-amber-700")
 
                 def change_status() -> None:
+                    if not status_button.enabled:
+                        return
+                    status_button.disable()
                     try:
-                        operation: Callable[[int], CategoryRead]
-                        operation = (
-                            service.activate_category if activating else service.deactivate_category
-                        )
-                        operation(entity.id)
+                        if activating:
+                            service.activate_category(entity.id)
+                        else:
+                            result = service.deactivate_category(entity.id)
+                            if not result.deactivated:
+                                dialog.close()
+                                open_cascade_confirmation(entity, result.active_descendants)
+                                return
                     except ApplicationError as error:
                         notify_error(error)
+                        status_button.enable()
                         return
                     dialog.close()
                     ui.notify(
@@ -204,8 +252,8 @@ def register_category_page() -> None:
 
                 with ui.row().classes("w-full justify-end gap-3"):
                     ui.button("キャンセル", on_click=dialog.close).props("flat no-caps")
-                    button = ui.button(action_label, on_click=change_status).props("no-caps")
-                    button.classes("bg-green-600" if activating else "bg-amber-600")
+                    status_button = ui.button(action_label, on_click=change_status).props("no-caps")
+                    status_button.classes("bg-green-600" if activating else "bg-amber-600")
             dialog.open()
 
         @ui.refreshable

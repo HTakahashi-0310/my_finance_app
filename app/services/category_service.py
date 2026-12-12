@@ -8,11 +8,22 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.database import session_scope
-from app.exceptions import DuplicateMasterError, EntityNotFoundError, ValidationError
+from app.exceptions import (
+    DuplicateMasterError,
+    EntityNotFoundError,
+    ReferencedMasterError,
+    ValidationError,
+)
 from app.models.enums import CategoryType
 from app.models.master import Category
 from app.repositories.master_repository import CategoryRepository
-from app.schemas.master import CategoryCreate, CategoryRead, CategoryUpdate
+from app.repositories.transaction_repository import TransactionRepository
+from app.schemas.master import (
+    CategoryCreate,
+    CategoryDeactivationResult,
+    CategoryRead,
+    CategoryUpdate,
+)
 
 
 class CategoryService:
@@ -81,6 +92,8 @@ class CategoryService:
                 entity = self._get_required(repository, category_id)
                 if parent_id == entity.id:
                     raise ValidationError("カテゴリ自身を親に設定できません。")
+                if entity.type != category_type.value:
+                    self._validate_type_change_allowed(session, repository, entity)
                 self._validate_parent(repository, parent_id, category_type)
                 self._validate_no_cycle(repository, entity.id, parent_id)
                 self._ensure_name_is_available(
@@ -101,14 +114,37 @@ class CategoryService:
                 "カテゴリを保存できませんでした。入力内容を確認してください。"
             ) from error
 
-    def deactivate_category(self, category_id: int) -> CategoryRead:
-        """カテゴリを無効化する。"""
+    def deactivate_category(
+        self,
+        category_id: int,
+        *,
+        cascade: bool = False,
+    ) -> CategoryDeactivationResult:
+        """カテゴリを無効化する。
+
+        有効な子孫がある場合、cascade=False では何も変更せず警告情報
+        (deactivated=False と有効な子孫の一覧)を返す。cascade=True では
+        子孫も含めて同一トランザクションで無効化する。
+        """
         with session_scope(self._session_factory) as session:
             repository = CategoryRepository(session)
             entity = self._get_required(repository, category_id)
-            repository.deactivate(entity)
+            descendants = list(repository.list_active_descendants(entity.id))
+            if descendants and not cascade:
+                return CategoryDeactivationResult(
+                    deactivated=False,
+                    category=self._to_read(entity),
+                    active_descendants=tuple(self._to_read(item) for item in descendants),
+                )
+            targets = [entity, *descendants] if entity.is_active else descendants
+            for target in targets:
+                repository.deactivate(target)
             repository.flush()
-            return self._to_read(entity)
+            return CategoryDeactivationResult(
+                deactivated=True,
+                category=self._to_read(entity),
+                deactivated_ids=tuple(target.id for target in targets),
+            )
 
     def activate_category(self, category_id: int) -> CategoryRead:
         """カテゴリを再有効化する。"""
@@ -118,6 +154,17 @@ class CategoryService:
             repository.activate(entity)
             repository.flush()
             return self._to_read(entity)
+
+    @staticmethod
+    def _validate_type_change_allowed(
+        session: Session,
+        repository: CategoryRepository,
+        entity: Category,
+    ) -> None:
+        if repository.has_children(entity.id):
+            raise ValidationError("子カテゴリを持つカテゴリの区分は変更できません。")
+        if TransactionRepository(session).count_by_category(entity.id) > 0:
+            raise ReferencedMasterError("明細で使用されているカテゴリの区分は変更できません。")
 
     @staticmethod
     def _normalize_name(name: str) -> str:

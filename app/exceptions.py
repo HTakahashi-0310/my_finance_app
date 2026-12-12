@@ -21,3 +21,23 @@ class DuplicateMasterError(ApplicationError):
 
 class CsvFormatError(ApplicationError):
     """CSVフォーマットまたは列マッピングが不正な場合の例外。"""
+
+
+class DuplicateTransactionError(ApplicationError):
+    """重複キーに一致する明細が既に存在する場合の例外。"""
+
+
+class ReferencedMasterError(ApplicationError):
+    """参照中のマスタ・口座など、外部キーに反する操作の例外。"""
+
+
+class TransferConsistencyError(ApplicationError):
+    """振替ペアの整合性が取れない場合の例外。"""
+
+
+class CsvRowError(ApplicationError):
+    """CSVの行単位の変換・検証に失敗した場合の例外。"""
+
+
+class BackupRestoreError(ApplicationError):
+    """バックアップまたは復元に失敗した場合の例外。"""

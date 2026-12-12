@@ -17,6 +17,8 @@ class CsvPreviewRow:
     transaction_type: str | None
     memo: str
     errors: tuple[str, ...]
+    balance: Decimal | None = None
+    currency: str = ""
 
     @property
     def is_valid(self) -> bool:

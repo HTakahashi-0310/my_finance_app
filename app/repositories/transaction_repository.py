@@ -6,7 +6,7 @@ from collections.abc import Sequence
 from datetime import date
 from decimal import Decimal
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session, joinedload
 
 from app.models.transaction import Transaction
@@ -31,6 +31,15 @@ class TransactionRepository(BaseRepository[Transaction]):
             )
         )
         return self.session.scalar(statement)
+
+    def count_by_category(self, category_id: int) -> int:
+        """指定カテゴリを参照している明細の件数を返す。"""
+        statement = (
+            select(func.count())
+            .select_from(Transaction)
+            .where(Transaction.category_id == category_id)
+        )
+        return int(self.session.scalar(statement) or 0)
 
     def list_by_account(self, account_id: int) -> Sequence[Transaction]:
         """指定口座の明細を取引日降順で取得する。"""

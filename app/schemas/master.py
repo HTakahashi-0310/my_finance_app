@@ -96,3 +96,18 @@ class CategoryRead:
     is_active: bool
     created_at: datetime
     updated_at: datetime
+
+
+@dataclass(frozen=True, slots=True)
+class CategoryDeactivationResult:
+    """カテゴリ無効化の結果を画面へ返すDTO。
+
+    deactivated が False の場合は何も変更されておらず、active_descendants に
+    有効な子孫(浅い階層から順)が入る。画面はこれを警告として提示し、利用者が
+    選択したうえで cascade=True で再実行する。
+    """
+
+    deactivated: bool
+    category: CategoryRead
+    active_descendants: tuple[CategoryRead, ...] = ()
+    deactivated_ids: tuple[int, ...] = ()

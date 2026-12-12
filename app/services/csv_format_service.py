@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import csv
+import dataclasses
 import json
 from collections.abc import Mapping, Sequence
 from io import StringIO
@@ -11,6 +12,7 @@ from typing import Any, Literal, NamedTuple
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, sessionmaker
 
+from app.csv.transform_rules import validate_transform_rule
 from app.database import session_scope
 from app.exceptions import CsvFormatError, DuplicateMasterError, EntityNotFoundError
 from app.models.csv_format import CsvFormat, CsvFormatColumn
@@ -19,7 +21,6 @@ from app.models.enums import (
     CsvFieldName,
     CsvNegativeFormat,
     CsvQuotingMode,
-    CsvTransformType,
 )
 from app.repositories.csv_format_repository import (
     CsvFormatColumnRepository,
@@ -200,18 +201,24 @@ class CsvFormatService:
                     csv_column_name=values[0],
                     field_name=values[1],
                 )
+                serialized, warnings = self._serialize_transform_rule(
+                    values[2],
+                    field_name=values[1],
+                    csv_column_name=values[0],
+                    csv_format=csv_format,
+                )
                 entity = column_repository.add(
                     CsvFormatColumn(
                         csv_format_id=csv_format_id,
                         csv_column_name=values[0],
                         field_name=values[1].value,
-                        transform_rule=values[2],
+                        transform_rule=serialized,
                         is_required=values[3],
                         sort_order=values[4],
                     )
                 )
                 column_repository.flush()
-                return self._column_to_read(entity)
+                return dataclasses.replace(self._column_to_read(entity), warnings=warnings)
         except IntegrityError as error:
             raise CsvFormatError("CSV列マッピングを保存できませんでした。") from error
 
@@ -240,11 +247,16 @@ class CsvFormatService:
                 )
                 entity.csv_column_name = values[0]
                 entity.field_name = values[1].value
-                entity.transform_rule = values[2]
+                entity.transform_rule, warnings = self._serialize_transform_rule(
+                    values[2],
+                    field_name=values[1],
+                    csv_column_name=values[0],
+                    csv_format=csv_format,
+                )
                 entity.is_required = values[3]
                 entity.sort_order = values[4]
                 repository.flush()
-                return self._column_to_read(entity)
+                return dataclasses.replace(self._column_to_read(entity), warnings=warnings)
         except IntegrityError as error:
             raise CsvFormatError("CSV列マッピングを保存できませんでした。") from error
 
@@ -435,7 +447,7 @@ class CsvFormatService:
     @staticmethod
     def _validate_column_values(
         data: CsvFormatColumnCreate | CsvFormatColumnUpdate,
-    ) -> tuple[str, CsvFieldName, str | None, bool, int]:
+    ) -> tuple[str, CsvFieldName, Mapping[str, Any] | None, bool, int]:
         csv_column_name = CsvFormatService._required_text(data.csv_column_name, "CSV列名", 200)
         if not isinstance(data.field_name, CsvFieldName):
             raise CsvFormatError("内部項目名が不正です。")
@@ -443,32 +455,40 @@ class CsvFormatService:
             raise CsvFormatError("必須フラグが不正です。")
         if isinstance(data.sort_order, bool) or not isinstance(data.sort_order, int):
             raise CsvFormatError("表示順は整数で入力してください。")
-        transform_rule = CsvFormatService._serialize_transform_rule(data.transform_rule)
         return (
             csv_column_name,
             data.field_name,
-            transform_rule,
+            data.transform_rule,
             data.is_required,
             data.sort_order,
         )
 
     @staticmethod
-    def _serialize_transform_rule(rule: Mapping[str, Any] | None) -> str | None:
+    def _serialize_transform_rule(
+        rule: Mapping[str, Any] | None,
+        *,
+        field_name: CsvFieldName,
+        csv_column_name: str,
+        csv_format: CsvFormat,
+    ) -> tuple[str | None, tuple[str, ...]]:
+        """変換ルールをスキーマ検証してJSON文字列と警告にする。警告は保存を妨げない。"""
         if rule is None:
-            return None
-        if not isinstance(rule, Mapping):
-            raise CsvFormatError("変換ルールはJSONオブジェクトで指定してください。")
-        transform_type = rule.get("type")
-        if not isinstance(transform_type, str):
-            raise CsvFormatError("変換ルールのtypeを指定してください。")
+            return None, ()
+        validation = validate_transform_rule(
+            rule,
+            field_name=field_name,
+            amount_mode=CsvAmountMode(csv_format.amount_mode),
+            csv_column_name=csv_column_name,
+            thousands_separator=csv_format.thousands_separator,
+            currency_symbols=CsvFormatService._deserialize_currency_symbols(
+                csv_format.currency_symbols
+            ),
+        )
         try:
-            CsvTransformType(transform_type)
-        except ValueError as error:
-            raise CsvFormatError("許可されていない変換種別です。") from error
-        try:
-            return json.dumps(dict(rule), ensure_ascii=False, sort_keys=True)
+            serialized = json.dumps(validation.rule, ensure_ascii=False, sort_keys=True)
         except (TypeError, ValueError) as error:
             raise CsvFormatError("変換ルールをJSONへ変換できません。") from error
+        return serialized, validation.warnings
 
     @staticmethod
     def _required_text(value: str, label: str, max_length: int) -> str:

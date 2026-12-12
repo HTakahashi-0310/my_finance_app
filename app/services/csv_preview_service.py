@@ -6,7 +6,14 @@ from collections.abc import Mapping
 from decimal import Decimal
 
 from app.csv.reader import read_csv_rows
-from app.csv.transformer import normalize_amount, normalize_date, transform_text
+from app.csv.transformer import (
+    apply_sign_by_column,
+    combine_memo,
+    normalize_amount,
+    normalize_balance,
+    normalize_date,
+    transform_text,
+)
 from app.csv.validator import validate_headers
 from app.exceptions import CsvFormatError
 from app.models.enums import CsvAmountMode, CsvFieldName
@@ -93,9 +100,22 @@ class CsvPreviewService:
         memo_column = mappings.get(CsvFieldName.MEMO)
         if memo_column is not None:
             try:
-                memo = transform_text(source.get(memo_column.csv_column_name, ""), memo_column)
+                memo = combine_memo(source, memo_column)
             except CsvFormatError as error:
                 errors.append(str(error))
+        balance: Decimal | None = None
+        balance_column = mappings.get(CsvFieldName.BALANCE)
+        if balance_column is not None:
+            try:
+                balance = normalize_balance(
+                    source.get(balance_column.csv_column_name, ""), csv_format
+                )
+            except CsvFormatError as error:
+                errors.append(f"残高: {error}")
+        currency = ""
+        currency_column = mappings.get(CsvFieldName.CURRENCY)
+        if currency_column is not None:
+            currency = source.get(currency_column.csv_column_name, "").strip()
         type_column = mappings.get(CsvFieldName.TRANSACTION_TYPE)
         if type_column is not None:
             try:
@@ -116,6 +136,8 @@ class CsvPreviewService:
             transaction_type=transaction_type,
             memo=memo,
             errors=tuple(errors),
+            balance=balance,
+            currency=currency,
         )
 
     @staticmethod
@@ -126,6 +148,9 @@ class CsvPreviewService:
     ) -> tuple[Decimal, str]:
         if csv_format.amount_mode is CsvAmountMode.SIGNED_SINGLE:
             column = mappings[CsvFieldName.AMOUNT]
+            rule = column.transform_rule
+            if rule and rule.get("type") == "sign_by_column":
+                return apply_sign_by_column(source, column, csv_format)
             amount = normalize_amount(source.get(column.csv_column_name, ""), csv_format)
             return amount, "INCOME" if amount > 0 else "EXPENSE"
         debit_column = mappings[CsvFieldName.DEBIT_AMOUNT]

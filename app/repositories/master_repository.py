@@ -191,6 +191,36 @@ class CategoryRepository(BaseRepository[Category]):
         )
         return self.session.scalars(statement).all()
 
+    def list_active_descendants(self, category_id: int) -> Sequence[Category]:
+        """有効な子孫カテゴリを浅い階層から順に取得する。
+
+        無効な中間カテゴリの下にある有効な子孫も辿る。循環があっても
+        訪問済みIDを記録して無限ループを避ける。
+        """
+        result: list[Category] = []
+        visited_ids: set[int] = {category_id}
+        frontier = [category_id]
+        while frontier:
+            statement = (
+                select(Category)
+                .where(Category.parent_id.in_(frontier))
+                .order_by(Category.display_order, Category.name, Category.id)
+            )
+            frontier = []
+            for child in self.session.scalars(statement).all():
+                if child.id in visited_ids:
+                    continue
+                visited_ids.add(child.id)
+                frontier.append(child.id)
+                if child.is_active:
+                    result.append(child)
+        return result
+
+    def has_children(self, category_id: int) -> bool:
+        """有効無効を問わず直接の子を持つかを返す。"""
+        statement = select(Category.id).where(Category.parent_id == category_id).limit(1)
+        return self.session.scalar(statement) is not None
+
     def find_same_level_name(
         self,
         *,

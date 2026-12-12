@@ -90,6 +90,7 @@ class CsvFormatColumnRead:
     transform_rule: dict[str, Any] | None
     is_required: bool
     sort_order: int
+    warnings: tuple[str, ...] = ()  # 保存時の注意事項。保存は拒否されない。
 
 
 @dataclass(frozen=True, slots=True)

@@ -167,6 +167,88 @@ def test_rejects_unknown_transform_type(session_factory: sessionmaker[Session]) 
         )
 
 
+def test_rejects_unknown_key_and_forbidden_value_map_output(
+    session_factory: sessionmaker[Session],
+) -> None:
+    service = CsvFormatService(session_factory)
+    csv_format_id = create_format(service)
+    with pytest.raises(CsvFormatError):
+        service.add_column(
+            csv_format_id,
+            CsvFormatColumnCreate(
+                csv_column_name="区分",
+                field_name=CsvFieldName.TRANSACTION_TYPE,
+                transform_rule={"type": "value_map", "mapping": {"a": "TRANSFERX"}},
+            ),
+        )
+    with pytest.raises(CsvFormatError):
+        service.add_column(
+            csv_format_id,
+            CsvFormatColumnCreate(
+                csv_column_name="摘要",
+                field_name=CsvFieldName.MEMO,
+                transform_rule={"type": "remove_chars", "chars": "x", "code": "y"},
+            ),
+        )
+    assert service.get_format(csv_format_id).columns == ()
+
+
+def test_sign_by_column_allowed_only_for_signed_single_amount(
+    session_factory: sessionmaker[Session],
+) -> None:
+    service = CsvFormatService(session_factory)
+    rule = {"type": "sign_by_column", "column": "区分", "mapping": {"入": "INCOME"}}
+    signed_id = create_format(service, "符号付き")
+    added = service.add_column(
+        signed_id,
+        CsvFormatColumnCreate(
+            csv_column_name="金額", field_name=CsvFieldName.AMOUNT, transform_rule=rule
+        ),
+    )
+    assert added.transform_rule == rule
+    with pytest.raises(CsvFormatError):
+        service.update_column(
+            added.id,
+            CsvFormatColumnUpdate(
+                csv_column_name="金額",
+                field_name=CsvFieldName.MEMO,
+                transform_rule=rule,
+                is_required=False,
+                sort_order=0,
+            ),
+        )
+    debit_id = service.create_format(
+        CsvFormatCreate(name="2列", encoding="CP932", amount_mode=CsvAmountMode.DEBIT_CREDIT)
+    ).id
+    with pytest.raises(CsvFormatError):
+        service.add_column(
+            debit_id,
+            CsvFormatColumnCreate(
+                csv_column_name="支出", field_name=CsvFieldName.DEBIT_AMOUNT, transform_rule=rule
+            ),
+        )
+
+
+def test_combine_columns_allowed_for_memo(session_factory: sessionmaker[Session]) -> None:
+    service = CsvFormatService(session_factory)
+    csv_format_id = create_format(service)
+    rule = {"type": "combine_columns", "columns": ["備考"], "separator": "/"}
+    column = service.add_column(
+        csv_format_id,
+        CsvFormatColumnCreate(
+            csv_column_name="摘要", field_name=CsvFieldName.MEMO, transform_rule=rule
+        ),
+    )
+    assert column.transform_rule == rule
+    with pytest.raises(CsvFormatError):
+        service.add_column(
+            csv_format_id,
+            CsvFormatColumnCreate(
+                csv_column_name="金額", field_name=CsvFieldName.AMOUNT, transform_rule=rule
+            ),
+        )
+
+
 def test_validate_required_fields_for_signed_single(
     session_factory: sessionmaker[Session],
 ) -> None:
@@ -264,3 +346,31 @@ def test_missing_entities_are_rejected(session_factory: sessionmaker[Session]) -
         )
     with pytest.raises(EntityNotFoundError):
         service.delete_column(999)
+
+
+def test_save_column_returns_remove_chars_warning(
+    session_factory: sessionmaker[Session],
+) -> None:
+    service = CsvFormatService(session_factory)
+    csv_format_id = create_format(service)
+    added = service.add_column(
+        csv_format_id,
+        CsvFormatColumnCreate(
+            csv_column_name="金額",
+            field_name=CsvFieldName.AMOUNT,
+            transform_rule={"type": "remove_chars", "chars": ",円"},
+        ),
+    )
+    assert added.transform_rule == {"type": "remove_chars", "chars": ",円"}
+    assert len(added.warnings) == 1
+    updated = service.update_column(
+        added.id,
+        CsvFormatColumnUpdate(
+            csv_column_name="金額",
+            field_name=CsvFieldName.AMOUNT,
+            transform_rule={"type": "remove_chars", "chars": "x"},
+            is_required=False,
+            sort_order=0,
+        ),
+    )
+    assert updated.warnings == ()
