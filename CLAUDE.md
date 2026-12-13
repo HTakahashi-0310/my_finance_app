@@ -114,7 +114,8 @@ CSV処理 (app/csv)                 → reader / mapper / transformer / validato
 ## 3. 現在の実装状況（2026-12-13 調査時点）
 
 コミット: `74b71a2` Phase 0・1完了 → `a4a92c5` Phase 2 開発中。
-`f13a22e` Phase 2 設定・マスタ機能を完了 → `f3f1119` Phase 3 口座管理機能を完了 → `daddb91` Phase 4 明細・振替機能を完了 → `1ff1a03` Phase 5 明細一括編集機能を完了 → `409de79` Phase 6 CSVインポート機能を完了 → `4cc8633` Phase 7 ダッシュボード機能を完了 → 直後のコミット「Phase 8 バックアップ・品質向上・リリース準備を完了」（いずれも画面の手動確認済み。Phase 6 の「破棄してやり直す」修正のみ画面未確認）。
+`f13a22e` Phase 2 設定・マスタ機能を完了 → `f3f1119` Phase 3 口座管理機能を完了 → `daddb91` Phase 4 明細・振替機能を完了 → `1ff1a03` Phase 5 明細一括編集機能を完了 → `409de79` Phase 6 CSVインポート機能を完了 → `4cc8633` Phase 7 ダッシュボード機能を完了 → `c77119a` Phase 8 バックアップ・品質向上・リリース準備を完了 → `53809aa` Q1・Q16 の決定を設計書に反映（いずれも画面の手動確認済み。Phase 6 の「破棄してやり直す」修正のみ画面未確認）。
+MVP（設計書 17章のリリース完了条件10項目）は充足済み。TASKS.md の全タスク完了、5章の要確認事項はすべて決定済み。
 `pytest`: 962 passed / `ruff check`・`ruff format --check`: クリーン / `mypy`（strict）: クリーン（Phase 8 完了時点）。タスクの進捗は [TASKS.md](TASKS.md) で管理する。
 
 ### 3.1 実装済み
@@ -153,6 +154,15 @@ CSV処理 (app/csv)                 → reader / mapper / transformer / validato
 9. **CHECK制約名**: 命名規約により `ck_transactions_transaction_amount_nonzero` 等になり、設計書記載の `ck_transaction_amount_nonzero` と異なる。制約名でエラー変換する場合は実DBの名前を使うこと。一意制約 `uq_transaction_duplicate` は設計書どおり。
 10. ~~README.md~~: P8-07 で最終版へ更新済み（解消）。
 11. ~~設計書側の不整合~~: Q16 で解消。4.2 ER図の `CSV_FORMATS` に v3 追加列を反映済み。
+
+### 3.4 積み残し（MVP必須ではない今後の改善）
+
+MVP 完了時点の確認で見つかった任意の改善項目。着手する場合はユーザーに確認し、TASKS.md にタスクとして起票してから進める。
+
+1. **マスタ系 Service の DB 例外変換の統一**: AccountType / Owner / Category / CsvFormat の各 Service は `translate_integrity_error` を使わず、各 catch 内で固定文言の業務例外へ変換している。無効化・再有効化・列削除などの flush は try の外にあり、万一 `IntegrityError` が起きると変換されずに View へ届く（View では汎用文言で表示される）。`translate_integrity_error` へ統一するか、これらの flush も業務例外へ変換する。
+2. **`CsvImportPreparationService` の整理**: 本取込は `CsvImportService` を使っており、旧来の準備用サービスとして残存している。参照箇所を確認し、不要なら削除する（関連テストも整理）。
+3. **ヘッダーなしCSV（列番号指定）への対応**: 設計書 9.7 はヘッダー行の存在を前提としており初期リリースの必須ではない。対応する場合は列マッピング・`sign_by_column`・`combine_columns` の参照列も列番号で指定できるようにする（スキーマ変更を伴う可能性あり）。
+4. **負数の `△` / `▲` 表記への対応**: `negative_format` は LEADING_MINUS / TRAILING_MINUS / PARENTHESES のみ。利用者判断で当面不要。
 
 ---
 
