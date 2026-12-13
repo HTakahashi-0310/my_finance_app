@@ -149,10 +149,10 @@ CSV処理 (app/csv)                 → reader / mapper / transformer / validato
 5. ~~memo 正規化の不一致~~: P2-08 で解消。memo は必ず `app.csv.transformer.normalize_memo` を通す（連続空白を半角1つに圧縮・前後trim）。今後の取引登録 Service でも、保存前と重複照会前に必ず適用すること。
 6. ~~プレビューの制限~~: P6-04・P6-05 で解消（`CsvPreviewService` は1MB・20行のサンプル用のまま、本取込は `CsvImportService`）。
 7. ~~カテゴリ業務ルール~~: P2-11・P2-12 で解消。
-8. **`csv_formats.currency_symbols`**: 設計書は NULL 可、実装は NOT NULL・既定 `'[]'`（実害は小さいが差分として認識しておく）。
+8. ~~`csv_formats.currency_symbols`~~: Q1 で解消。実装(NOT NULL・既定 `'[]'`)を正とし、設計書を修正済み。
 9. **CHECK制約名**: 命名規約により `ck_transactions_transaction_amount_nonzero` 等になり、設計書記載の `ck_transaction_amount_nonzero` と異なる。制約名でエラー変換する場合は実DBの名前を使うこと。一意制約 `uq_transaction_duplicate` は設計書どおり。
 10. ~~README.md~~: P8-07 で最終版へ更新済み（解消）。
-11. 設計書側の不整合（参考）: 4.2 ER図の `CSV_FORMATS` に v3 追加列が載っていない。テーブル定義（4.3.6）を正とする。
+11. ~~設計書側の不整合~~: Q16 で解消。4.2 ER図の `CSV_FORMATS` に v3 追加列を反映済み。
 
 ---
 

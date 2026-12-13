@@ -247,6 +247,15 @@ erDiagram
         int header_row_no
         string delimiter
         string encoding
+        string quote_char
+        string quoting_mode
+        string escape_char
+        bool skip_initial_space
+        string amount_mode
+        string thousands_separator
+        string decimal_separator
+        text currency_symbols
+        string negative_format
         bool is_active
         datetime created_at
         datetime updated_at
@@ -397,7 +406,7 @@ CSVファイル全体の読取方法と金額正規化方式を保持する。CS
 | amount_mode | VARCHAR(20) | No | `SIGNED_SINGLE` / `DEBIT_CREDIT` | 金額列方式 |
 | thousands_separator | VARCHAR(1) | Yes | 例 `,` / `.` / NULL | 桁区切り文字 |
 | decimal_separator | VARCHAR(1) | No | default `.` | 小数点記号 |
-| currency_symbols | TEXT | Yes | JSON配列 | 除去対象の通貨記号。例 `["¥", "￥"]` |
+| currency_symbols | TEXT | No | JSON配列。default `'[]'` | 除去対象の通貨記号。例 `["¥", "￥"]`。通貨記号がない場合は空配列 `[]` |
 | negative_format | VARCHAR(20) | No | default `LEADING_MINUS` | 負数表現。先頭マイナス、末尾マイナス、括弧等 |
 | is_active | BOOLEAN | No | default true | 有効フラグ |
 | created_at | DATETIME | No |  | 作成日時 |
@@ -683,7 +692,9 @@ class CsvFormat(TimestampMixin, Base):
     )
     thousands_separator: Mapped[str | None] = mapped_column(String(1), default=",")
     decimal_separator: Mapped[str] = mapped_column(String(1), default=".", nullable=False)
-    currency_symbols: Mapped[str | None] = mapped_column(Text)
+    currency_symbols: Mapped[str] = mapped_column(
+        Text, default="[]", server_default=text("'[]'"), nullable=False
+    )
     negative_format: Mapped[str] = mapped_column(
         String(20), default="LEADING_MINUS", nullable=False
     )
