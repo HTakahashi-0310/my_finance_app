@@ -13,7 +13,7 @@
   - 開発: pytest 9.2.0 / ruff 0.17.6 / mypy 2.4.1（strict）
   - バージョンは `pyproject.toml` と `requirements.txt` で固定済み。
 - DBは単一SQLiteファイル（既定 `data/finance.db`、環境変数 `FINANCE_DB_PATH` で変更可）。
-- 起動: `run.bat`（`alembic upgrade head` → `python -m app.main`、127.0.0.1:8080）。
+- 起動: `run.bat`（`alembic upgrade head` → `python -m app.main`、127.0.0.1:8080）。家庭内LAN向けに `run_lan.bat`（`FINANCE_HOST` 未設定なら 0.0.0.0、`FINANCE_PORT` 既定 8080。認証なし）も任意で使える。
 
 ### 1.1 基本方針
 
@@ -133,6 +133,7 @@ MVP（設計書 17章のリリース完了条件10項目）は充足済み。TAS
 | 6 | `csv/mapper.py`（列→内部項目の対応付け、ヘッダー重複は CsvFormatError）、`csv/row_parser.py`（1行解析をプレビューと本取込で共通化。value_map の TRANSFER は行エラーにせず区分 TRANSFER として保持）、`validator.py` 拡張（本取込上限 `config.CSV_IMPORT_MAX_BYTES`=5MB・`CSV_IMPORT_MAX_ROWS`=5000 行＝Q7、金額方式×マッピング、参照列）、`CsvImportService`（analyze: 全行を READY / TRANSFER_CANDIDATE / DUPLICATE_EXISTING / DUPLICATE_IN_FILE / ERROR に分類、既存重複は `TransactionRepository.list_duplicate_keys` で日付範囲を1クエリ照会、残高採用は Q8 の規則、`to_import_draft`）、保存は Q9 により一括編集経由: `BulkEditService.save(..., import_context)` が明細・残高更新(選択時)・`csv_import_histories` 登録を1トランザクションで実行し、解析後の残高変化は `ImportBalanceConflictError`。画面 `/import`（`views/csv_import.py`＋`csv_import_model.py`、アップロード5MB、行別プレビュー・絞り込み、残高更新の選択、`/bulk-edit?draft=<token>` へ遷移）、`/bulk-edit` の取込モード（取込メタ・残高選択・振替先指定、Q10）。取込履歴の画面は作らない（Q15）。結合テスト `tests/integration/test_csv_import_flow.py` |
 | 7 | Q11: plotly パッケージは追加せず NiceGUI 同梱の plotly.js に辞書形式 figure を渡す。`schemas/dashboard.py`（PeriodPreset: 直近3/6/12か月・今年・昨年・全期間、既定は直近12か月=Q12、MonthRange、DashboardSummary、MonthlyTotal、CategoryExpenseItem、AssetTrend）、`DashboardService`（clock 注入。総資産・口座別残高・推計資産推移は有効口座のみ、月次収支・カテゴリ別支出は無効口座の明細も含む。TRANSFER 除外。集計は GROUP BY 1クエリ、SUM は Decimal へ正規化。カテゴリは最上位の親へ合算、NULL は「未分類」。資産推移は現在残高から月末より後の明細を差し引く逆算で、推計フラグと注記を返す）、Repository の集計メソッド追加、画面 `/`（`views/dashboard.py`＋figure 組み立ての純粋関数 `dashboard_model.py`。KPIは常に当月、期間フィルターは3グラフのみに適用、カテゴリ別は上位10件＋その他）、結合テスト `tests/integration/test_dashboard_flow.py` |
 | 8 | `BackupService`（SQLite backup API で手動バックアップ `finance_backup_*.db` と復元前の自動退避 `finance_before_restore_*.db`。保存先 `data/backups/`＝`FINANCE_BACKUP_DIR`、世代は自動削除せず今回分含め4件以上で通知、復元前にスキーマ新旧と整合性を検証、復元後は再起動）、`schemas/backup.py`、画面 `/settings/backup`（`views/settings/backup.py`、確認ダイアログ・再起動案内）。例外→利用者向け文言を `components/notification` に集約（全 `ApplicationError` サブクラスに文言、全 View が `report_exception` 経由）。監査ログ: `services/_audit.py` の `@audited` で Service の操作成功・失敗を記録（金額・memo・例外メッセージは出さない）、`app/migration_status.py` で起動時にマイグレーション状態を記録。`translate_integrity_error` は Account / Transaction / Transfer / BulkEdit に適用。`tests/conftest.py` は `FINANCE_DB_PATH` / `FINANCE_LOG_PATH` / `FINANCE_BACKUP_DIR` を一時ディレクトリへ隔離し、利用者の DB・バックアップ・ログに触れない。README 最終版、`run.bat` 確認、設計書15章チェック（TASKS.md 6.6）、結合テスト `tests/integration/test_backup_restore_flow.py` |
+| MVP後 | X-01 LANモード: `Settings.host` / `port`（環境変数 `FINANCE_HOST` 既定 127.0.0.1 / `FINANCE_PORT` 既定 8080、不正ポートは ValueError）、`config.is_loopback_host`、`main.run` は loopback のときだけ `show=True`、loopback 以外で待受時は起動ログに警告、`run_lan.bat`（既定 0.0.0.0 で `run.bat` を呼出し）、README「家庭内LANからの利用」。認証なし・家庭内LAN限定 |
 
 ### 3.2 未実装（設計書 3.3 のファイル構成との差分）
 

@@ -5,7 +5,7 @@ from __future__ import annotations
 from nicegui import app, ui
 
 from app import __version__
-from app.config import settings
+from app.config import is_loopback_host, settings
 from app.database import engine
 from app.logger import get_logger, setup_logging, shutdown_logging
 from app.migration_status import get_migration_status
@@ -29,6 +29,13 @@ logger = get_logger("app.main")
 
 def _on_startup() -> None:
     logger.info("アプリを起動しました (version=%s)", __version__)
+    logger.info("待受先: %s:%s", settings.host, settings.port)
+    if not is_loopback_host(settings.host):
+        logger.warning(
+            "loopback 以外で待ち受けています。認証がないため、同じネットワークの誰でも"
+            "アクセスできます (host=%s)。信頼できる家庭内LANでのみ使用してください",
+            settings.host,
+        )
     _log_migration_status()
 
 
@@ -69,15 +76,22 @@ app.on_exception(_on_exception)
 
 
 def run() -> None:
-    """ローカルNiceGUIサーバーを起動する。"""
-    ui.run(
-        title="口座管理アプリ",
-        host="127.0.0.1",
-        port=8080,
-        reload=False,
-        show=True,
-        language="ja",
-    )
+    """ローカルNiceGUIサーバーを起動する。
+
+    Ctrl+C による停止は正常終了として扱い、トレースバックを出さない。
+    終了処理 (_on_shutdown) はサーバー停止時に実行済みのため、ここではログを使わない。
+    """
+    try:
+        ui.run(
+            title="口座管理アプリ",
+            host=settings.host,
+            port=settings.port,
+            reload=False,
+            show=is_loopback_host(settings.host),
+            language="ja",
+        )
+    except KeyboardInterrupt:
+        print("[INFO] アプリを停止しました。")
 
 
 if __name__ in {"__main__", "__mp_main__"}:
