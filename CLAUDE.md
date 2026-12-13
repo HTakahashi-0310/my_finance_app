@@ -113,8 +113,8 @@ CSV処理 (app/csv)                 → reader / mapper / transformer / validato
 
 ## 3. 現在の実装状況（2026-12-13 調査時点）
 
-コミット: `74b71a2` Phase 0・1完了 → `a4a92c5` Phase 2 開発中。
-`f13a22e` Phase 2 設定・マスタ機能を完了 → `f3f1119` Phase 3 口座管理機能を完了 → `daddb91` Phase 4 明細・振替機能を完了 → `1ff1a03` Phase 5 明細一括編集機能を完了 → `409de79` Phase 6 CSVインポート機能を完了 → `4cc8633` Phase 7 ダッシュボード機能を完了 → `c77119a` Phase 8 バックアップ・品質向上・リリース準備を完了 → `53809aa` Q1・Q16 の決定を設計書に反映（いずれも画面の手動確認済み。Phase 6 の「破棄してやり直す」修正のみ画面未確認）。
+コミット: `4f55732` Phase 0・1完了 → `03ae569` Phase 2 開発中。
+`537730f` Phase 2 設定・マスタ機能を完了 → `31c634d` Phase 3 口座管理機能を完了 → `a71d6f4` Phase 4 明細・振替機能を完了 → `4da663b` Phase 5 明細一括編集機能を完了 → `186efa0` Phase 6 CSVインポート機能を完了 → `1ff2986` Phase 7 ダッシュボード機能を完了 → `e1a603c` Phase 8 バックアップ・品質向上・リリース準備を完了 → `5fe5290` Q1・Q16 の決定を設計書に反映（いずれも画面の手動確認済み。Phase 6 の「破棄してやり直す」修正のみ画面未確認）。
 MVP（設計書 17章のリリース完了条件10項目）は充足済み。TASKS.md の全タスク完了、5章の要確認事項はすべて決定済み。
 `pytest`: 962 passed / `ruff check`・`ruff format --check`: クリーン / `mypy`（strict）: クリーン（Phase 8 完了時点）。タスクの進捗は [TASKS.md](TASKS.md) で管理する。
 

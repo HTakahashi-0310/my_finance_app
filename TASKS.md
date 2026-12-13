@@ -19,7 +19,7 @@
 
 ## 2. 現状サマリ（2026-12-12 時点）
 
-- コミット `a4a92c5`（Phase 2 開発中）。pytest 162 passed / ruff check クリーン / mypy strict クリーン（63ファイル）。`ruff format --check` は未確認。
+- コミット `03ae569`（Phase 2 開発中）。pytest 162 passed / ruff check クリーン / mypy strict クリーン（63ファイル）。`ruff format --check` は未確認。
 - 完了: Phase 0・1。Phase 2 は大半（AccountType / Owner / Category / CsvFormat / CsvPreview / CsvImportPreparation Service、`/settings` 配下5画面、`layout.py`、`csv/` の reader・transformer・validator）。
 - 未実装: `app/logger.py`、`app/csv/mapper.py`、`tests/csv/`、`app/components/` 全体、schemas（account / transaction）、services（account / transaction / transfer / csv_import / dashboard / backup）、views（dashboard / transactions / bulk_edit / accounts / csv_import / settings/backup）、例外5種、Plotly 依存。
 - CLAUDE.md 3.3 の食い違い 1〜10 は本書のタスクへ割当済み（対応表は第6章）。11 は設計書側の問題のため第5章へ。
