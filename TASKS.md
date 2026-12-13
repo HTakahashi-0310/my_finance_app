@@ -522,7 +522,7 @@
 
 ### Phase 8: バックアップ、品質向上、リリース準備
 
-- [ ] **P8-01 BackupService: バックアップ作成**
+- [x] **P8-01 BackupService: バックアップ作成**
   - 対象Phase: Phase 8（設計書 8.6、11.3）
   - 目的: SQLiteファイルのバックアップを作成する。
   - 対象ファイル: `app/services/backup_service.py`（新規）、`app/config.py`（バックアップ先）
@@ -530,7 +530,7 @@
   - 必要なテスト: `tests/services/test_backup_service.py`: 作成したバックアップが開ける、内容一致、書込み中でも整合
   - 依存: P2-01, P2-02, Q13の回答
 
-- [ ] **P8-02 BackupService: 復元（自動退避・検証）**
+- [x] **P8-02 BackupService: 復元（自動退避・検証）**
   - 対象Phase: Phase 8（設計書 8.6、11.3）
   - 目的: 復元前に現在DBを自動退避し、復元ファイルを検証して復元する。
   - 対象ファイル: `app/services/backup_service.py`
@@ -538,7 +538,7 @@
   - 必要なテスト: 正常復元、不正ファイル（非SQLite・テーブル不足）の拒否と元DB保全、自動退避ファイルの生成
   - 依存: P8-01
 
-- [ ] **P8-03 バックアップ画面（/settings/backup）**
+- [x] **P8-03 バックアップ画面（/settings/backup）**
   - 対象Phase: Phase 8（設計書 6.1）
   - 目的: バックアップ作成・一覧・復元のUI。設定トップからの導線追加。
   - 対象ファイル: `app/views/settings/backup.py`（新規）、`app/views/settings/index.py`、`app/main.py`
@@ -546,7 +546,7 @@
   - 必要なテスト: 手動確認手順
   - 依存: P8-02, P2-03
 
-- [ ] **P8-04 例外メッセージ統一と未処理例外ハンドリング**
+- [x] **P8-04 例外メッセージ統一と未処理例外ハンドリング**
   - 対象Phase: Phase 8（設計書 7.4、11.2）
   - 目的: 全画面でのエラー表示を統一し、未処理例外が画面にスタックトレースを出さずログに記録されるようにする。
   - 対象ファイル: `app/components/notification.py`、`app/main.py`、各 views（個別 try/except の置換）
@@ -554,7 +554,7 @@
   - 必要なテスト: 例外→文言マップの網羅テスト（全 `ApplicationError` サブクラスに文言がある）
   - 依存: Phase 3〜7 の views 完了
 
-- [ ] **P8-05 ログ整備の網羅確認**
+- [x] **P8-05 ログ整備の網羅確認**
   - 対象Phase: Phase 8（設計書 11.1）
   - 目的: 11.1 の対象（起動・終了、DB初期化・マイグレーション、CRUD成功・失敗、振替ペア作成・更新・削除、CSV取込開始・完了・件数・失敗理由、残高手動更新、バックアップ・復元、未処理例外）がすべて記録されることを確認し、不足を補う。
   - 対象ファイル: `app/services/*.py`、`app/main.py`、`run.bat`（マイグレーションログの扱い）
@@ -562,7 +562,7 @@
   - 必要なテスト: 主要ユースケースごとの caplog テスト
   - 依存: P8-02, P6-07
 
-- [ ] **P8-06 総合結合テスト・設計書 12.3 の充足確認**
+- [x] **P8-06 総合結合テスト・設計書 12.3 の充足確認**
   - 対象Phase: Phase 8（設計書 12.1〜12.3）
   - 目的: 12.1〜12.3 の項目に未カバーがないかを洗い出し、不足テストを追加する。DBバックアップ・復元の結合テストを含む。
   - 対象ファイル: `tests/integration/`、`tests/services/`、`tests/csv/`、`tests/repositories/`
@@ -570,7 +570,7 @@
   - 必要なテスト: 不足分の追加
   - 依存: P4-12, P5-06, P6-11, P7-07, P8-02
 
-- [ ] **P8-07 run.bat・README の最終整備**
+- [x] **P8-07 run.bat・README の最終整備**
   - 対象Phase: Phase 8（設計書 13章 Phase8、17章、食い違い10の最終解消）
   - 目的: 新規Windows環境での起動手順・テスト実行・バックアップ/復元・既知の制約（クレカ・証券時価評価対象外、残高は独立スナップショット等）を文書化する。
   - 対象ファイル: `README.md`、`run.bat`、`CLAUDE.md`（3章の現状を更新）
@@ -578,7 +578,7 @@
   - 必要なテスト: 手順書どおりにクリーンな環境で起動確認
   - 依存: P8-06
 
-- [ ] **P8-08 最終品質ゲートと設計書15チェックリスト確認**
+- [x] **P8-08 最終品質ゲートと設計書15チェックリスト確認**
   - 対象Phase: Phase 8（設計書 15、17）
   - 目的: pytest・ruff check・ruff format --check・mypy をすべて通し、15章チェックリスト16項目を確認する。
   - 対象ファイル: 変更なし（確認結果を本ファイルへ記録）。必要に応じ `.gitignore`（`data/*.db`、`logs/`、バックアップ除外）
@@ -631,6 +631,11 @@
   - 【決定】カテゴリ別集計は支出のみ。最上位の親カテゴリへ合算し、カテゴリ未設定は「未分類」にまとめる。
   - 【決定】期間フィルターの既定は直近12か月（当月を含む）。選択肢は直近3か月／6か月／12か月／今年／昨年／全期間。対象は月次収支推移・カテゴリ別支出・資産推移。KPIの当月収入・当月支出・当月収支は常に当月、総資産と口座別残高は常に現在値。口座による絞り込みは設けない。
 - Q13 バックアップの保存先・保持世代数・ファイル名規則（設計書 11.3 は「バックアップ先とファイル名を明示する」のみで具体値なし。8.6 に世代管理の記載なし）。ブラウザからのダウンロード提供・アップロード復元を行うか、ローカルパス指定か。（P8-01〜P8-03）
+  - 【決定】保存先は `data/backups/`。環境変数 `FINANCE_BACKUP_DIR` で変更できる。ブラウザでのダウンロードとアップロードは行わない。
+  - 【決定】ファイル名は、手動バックアップが `finance_backup_YYYYMMDD_HHMMSS.db`、復元前の自動退避が `finance_before_restore_YYYYMMDD_HHMMSS.db`。
+  - 【決定】世代の自動削除はしない。削除は利用者がエクスプローラーで行う。バックアップを実行したとき、保存先のバックアップが今回の分を含めて4件以上あれば、その件数を利用者に通知する。数えるのは手動と自動退避の両方。
+  - 【決定】取得するのは、画面からの手動操作と、復元前の自動退避だけ。起動時やマイグレーション前の自動取得はしない。
+  - 【決定】復元するファイルは、画面に出す保存先フォルダの一覧から選ぶ。取得と書き戻しは SQLite の backup API で行う。復元前に、SQLite として開けるか、必要なテーブルがそろっているか、アプリより新しいスキーマでないかを検証する。復元後は再起動を求める。
 - Q14 重複明細の扱い（設計書 16章は DB 一意制約を確定、同日・同額・同摘要の正当な取引は将来検討）: 一括編集で重複行を保存しようとした場合の画面上の扱い（エラー固定でよいか）。（P5-01, P6-05）
   - 【決定】重複行（画面内の行同士・DB既存明細との重複）は該当行のエラーとして表示し、1件でもエラーがあれば全件保存しない。
 - Q15 取込履歴の閲覧画面（設計書 6.1 の画面一覧に履歴表示がない）: `csv_import_histories` を画面表示するか、DB保存のみで初期リリースでは表示しないか。（P6-07）
@@ -696,3 +701,80 @@
 | 推計資産推移の注意表示 | P7-04, P7-06 |
 | 通常画面でJSON直接入力を必須にしない | P2-09, P2-10 |
 | CSV変換ルールで任意コードを実行しない | P2-06 |
+
+### 6.5 設計書 12.1〜12.3 テスト対応表(P8-06)
+
+テストファイルは `tests/` からの相対パス。`::` 以降はテスト関数名。
+
+#### 12.1 単体テスト
+
+| 設計書の項目 | テスト |
+|---|---|
+| 金額符号の検証 | `services/test_transaction_service.py::test_create_rejects_bad_amount`, `services/test_transfer_service.py::test_create_rejects_bad_amount`, `test_models_constraints.py::test_transaction_check_constraints_reject_invalid_values` |
+| カテゴリ区分の一致 | `services/test_transaction_service.py::test_create_category_rules`, `services/test_category_service.py::test_rejects_parent_with_different_type` |
+| カテゴリ循環参照の拒否 | `services/test_category_service.py::test_rejects_cycle`, `::test_rejects_self_reference`, `test_models_constraints.py::test_category_cannot_set_itself_as_parent` |
+| 振替ペア生成・更新・削除 | `services/test_transfer_service.py::test_create_pair`, `::test_update_from_either_side`, `::test_delete_removes_both`, `integration/test_transfer_flow.py::test_full_crud_flow` |
+| CSVの日付・金額・区分変換 | `csv/test_transformer.py::test_date_format_rule`, `::test_normalize_amount_separators_and_symbols`, `::test_value_map_known_values`, `services/test_csv_import_service.py::test_date_amount_and_zero_errors` |
+| CSV構文設定(区切り・囲み・エスケープ) | `csv/test_reader.py::test_delimiters`, `::test_quoted_field_with_delimiter_and_doubled_quote`, `::test_custom_quote_char`, `::test_escape_char_inside_quotes`, `::test_quoting_none_treats_quotes_as_literal` |
+| 桁区切り・小数点・通貨記号・負数表現の正規化 | `csv/test_transformer.py::test_normalize_amount_separators_and_symbols`, `::test_normalize_amount_negative_formats`, `::test_normalize_amount_keeps_decimal_precision` |
+| 単一金額列方式の符号検証 | `csv/test_transformer.py::test_signed_single_type_column_conflicts_with_sign`, `::test_signed_single_zero_amount_is_row_error`, `::test_sign_by_column_ok`, `::test_sign_by_column_errors` |
+| 2列方式の片側入力・両側入力・両側空欄・0金額 | `csv/test_transformer.py::test_debit_credit_patterns`, `::test_debit_credit_zero_on_either_side_is_row_error`, `services/test_csv_import_service.py::test_debit_credit_row_errors` |
+| 取引区分値マッピングと未知値拒否 | `csv/test_transformer.py::test_value_map_unknown_value_is_rejected`, `::test_value_map_unknown_value_is_row_error_not_default_type`, `services/test_csv_import_service.py::test_unknown_type_value_is_row_error` |
+| CSV必須列不足 | `csv/test_validator.py::test_required_columns_missing`, `::test_missing_date_mapping`, `services/test_csv_import_service.py::test_header_and_mapping_errors` |
+| CSV重複判定 | `services/test_csv_import_service.py::test_duplicate_with_existing_transaction`, `::test_duplicate_within_file_marks_later_rows`, `::test_memo_blank_vs_space_difference`, `integration/test_csv_import_flow.py::test_existing_and_in_file_duplicates_are_not_saved` |
+| 残高更新 | `services/test_account_service.py::test_update_balance_returns_before_and_after`, `::test_update_balance_rejects_inactive_account`, `::test_update_balance_is_independent_of_transactions`, `services/test_csv_import_service.py::test_balance_adopts_latest_date_row`, `integration/test_csv_import_flow.py::test_balance_updated_to_adopted_row_when_chosen` |
+
+#### 12.2 Repositoryテスト
+
+| 設計書の項目 | テスト |
+|---|---|
+| CRUD | `repositories/test_repository_crud.py`(`test_account_type_and_owner_crud`, `test_category_crud`, `test_account_and_transaction_crud_keep_decimal_amounts`, `test_csv_format_crud`)、各 Repository の検索系テスト |
+| 論理無効化 | `repositories/test_master_repository.py::test_account_type_repository_deactivates_without_commit`, `::test_category_repository_deactivates_category`, `repositories/test_account_repository.py::test_account_repository_deactivates_account`, `repositories/test_csv_format_repository.py::test_csv_format_repository_deactivates_without_commit` |
+| 複合一意制約 | `test_models_constraints.py::test_transaction_duplicate_constraint`, `::test_transaction_duplicate_key_allows_different_memo`, `::test_csv_mapping_unique_constraint`, `repositories/test_master_repository.py::test_category_repository_finds_same_level_name`(カテゴリの `(type, parent_id, name)` はアプリ側検証) |
+| 外部キー制約 | `test_models_constraints.py::test_account_foreign_keys_are_enforced`, `::test_transaction_account_foreign_key_is_enforced`, `::test_category_parent_foreign_key_is_enforced` |
+| eager loading | `repositories/test_transaction_repository.py::test_transaction_repository_eager_loads_relations`, `repositories/test_account_repository.py::test_account_repository_loads_master_data_eagerly`, `repositories/test_master_repository.py::test_category_repository_lists_roots_with_children_loaded`, `repositories/test_csv_format_repository.py::test_csv_format_repository_loads_columns_in_order` |
+
+#### 12.3 結合テスト
+
+| 設計書の項目 | テスト |
+|---|---|
+| CSV構文・金額設定のサンプルプレビュー | `services/test_csv_preview_service.py::test_signed_single_preview_normalizes_values`, `::test_debit_credit_preview_normalizes_each_side` |
+| 単一金額列・2列方式のプレビューから保存まで | `integration/test_csv_import_flow.py::test_signed_single_with_quoted_fields_is_saved`, `::test_debit_credit_error_rows_are_excluded_and_counted` |
+| 一括編集の全件rollback | `integration/test_bulk_edit_flow.py::test_one_invalid_row_of_100_registers_nothing`, `::test_failure_midway_rolls_back_creates_updates_and_deletes` |
+| 振替ペア保存時のrollback | `integration/test_transfer_flow.py::test_transfer_create_failure_leaves_no_pair`, `integration/test_bulk_edit_flow.py::test_mixed_transfer_save_failure_keeps_pairs_intact`, `integration/test_csv_import_flow.py::test_failure_in_transfer_creation_rolls_back_everything` |
+| DBバックアップと復元検証 | `integration/test_backup_restore_flow.py`(作成→変更→復元→再オープンで元データ、自動退避に変更後データが残る、整合性検査、SQLiteでないファイルの拒否)、`services/test_backup_service.py` |
+| ダッシュボード集計で振替が除外される | `integration/test_dashboard_flow.py::test_transfer_does_not_change_income_expense_or_category_totals` |
+
+#### テスト実行時の隔離
+
+`tests/conftest.py` は app モジュールの import 前に `FINANCE_DB_PATH` / `FINANCE_LOG_PATH` / `FINANCE_BACKUP_DIR` をセッション専用の一時ディレクトリへ向ける。テストは利用者の `data/finance.db`・`data/backups/`・`logs/app.log` を開かない・作らない。
+
+### 6.6 設計書 15章チェックリスト確認結果(P8-08, 2026-12-13)
+
+全16項目を確認し、未充足なし。テストファイルは `tests/` からの相対パス。
+
+| 項目 | 根拠 |
+|---|---|
+| Pythonおよび主要依存バージョンを固定した | `requirements.txt`(`==` 固定)、`pyproject.toml`(`requires-python`) |
+| SQLite外部キー有効化を実装した | `app/database.py` の接続イベント `PRAGMA foreign_keys=ON`、`test_database.py::test_sqlite_foreign_keys_are_enabled`、`test_models_constraints.py::test_account_foreign_keys_are_enforced` |
+| Alembicの利用方針を確定した | `alembic/versions/0001`, `0002`、`run.bat` の `alembic upgrade head`、`app/migration_status.py`、`test_migrations.py`、README「新規環境での起動手順」 |
+| 金額を全レイヤーでDecimalとして扱う | `NUMERIC(15,2)` + `services/_money.py`、`repositories/test_repository_crud.py::test_account_and_transaction_crud_keep_decimal_amounts`、`repositories/test_account_repository.py::test_account_repository_rejects_float_balance`、`components/test_money_input.py::test_no_float_precision_loss`、`csv/test_transformer.py::test_normalize_amount_keeps_decimal_precision` |
+| `transactions.date` を `transaction_date` に統一した | `test_migrations.py::test_initial_migration_uses_transaction_date_column` |
+| 振替の符号、ペア作成、更新、削除規則をテスト化した | 6.4 および 6.5(12.1)の振替行: `services/test_transfer_service.py`, `integration/test_transfer_flow.py` |
+| CSV変換ルールで任意コードを実行しない | `app/csv/transform_rules.py` は許可種別とパラメータのJSON検証のみ(`eval`/`exec`/動的importなし)、`csv/test_transform_rules.py::test_invalid_rules`, `services/test_csv_format_service.py::test_rejects_unknown_key_and_forbidden_value_map_output` |
+| CSV構文設定と値変換ルールを分離した | `app/csv/reader.py`(構文のみ)と `transformer.py`(値変換)、`csv/test_reader.py`, `csv/test_transformer.py` |
+| 単一金額列方式と支出・収入2列方式の制約をテスト化した | 6.5(12.1)の単一金額列・2列方式の行 |
+| 囲み文字、桁区切り、小数点、通貨記号、負数表現のプレビューを用意した | `services/test_csv_preview_service.py::test_signed_single_preview_normalizes_values`, `::test_debit_credit_preview_normalizes_each_side`、`csv/test_reader.py::test_quoted_field_with_delimiter_and_doubled_quote`、`csv/test_transformer.py::test_normalize_amount_negative_formats` |
+| 通常画面でJSON直接入力を必須にしない | `app/views/settings/csv_format_rules.py`(種別ごとの専用フォーム。JSONは詳細設定でフォームと双方向同期)、`csv/test_transform_rule_forms.py::test_rule_form_round_trip` |
+| 重複制約の制約名とエラー変換を定義した | `uq_transaction_duplicate`(`test_models_constraints.py::test_transaction_duplicate_constraint`)、`app/services/_errors.py`、`services/test_errors.py::test_duplicate_key_becomes_duplicate_transaction_error`, `::test_zero_amount_becomes_validation_error` |
+| マスタ削除は原則無効化とした | `services/test_category_service.py::test_deactivate_and_activate_category`, `services/test_account_type_service.py::test_deactivate_and_activate_account_type`, `repositories/test_master_repository.py::test_account_type_repository_deactivates_without_commit`, `repositories/test_account_repository.py::test_account_repository_deactivates_account` |
+| 一括保存のrollbackテストを用意した | 6.5(12.3)の一括編集の全件rollback行 |
+| バックアップ復元前の自動退避を実装対象に含めた | `app/services/backup_service.py`(復元前に `finance_before_restore_*` を作成)、`services/test_backup_service.py::test_restore_replaces_data_and_creates_safety`, `::test_restore_aborts_when_safety_backup_fails`、`integration/test_backup_restore_flow.py::test_restore_keeps_post_backup_data_in_automatic_safety_copy` |
+| 推計資産推移の注意表示を画面要件に含めた | `app/views/dashboard.py` / `dashboard_model.py` の注記、`views/test_dashboard_view.py::test_asset_trend_note_mentions_estimate`、`services/test_dashboard_service.py`(推計フラグ) |
+
+### 6.7 最終品質ゲート結果(P8-08, 2026-12-13)
+
+- `pytest -q`: 962 passed, 1 warning(opentelemetry 由来)
+- `ruff check .`: All checks passed / `ruff format --check .`: 162 files already formatted / `mypy`: no issues found in 152 source files
+- `git status`: DB・バックアップ・ログは含まれない(`.gitignore` の `data/*.db`, `data/*.db-*`, `backups/`, `logs/` で除外。`git check-ignore` で `data/finance.db`, `data/backups/*`, `logs/app.log` を確認)
+- 手順再現(P8-07): scratch に新規 venv を作成し `pip install -r requirements.txt` 後、`run.bat` で alembic 0001 -> 0002 を適用して起動し、`/` と `/settings/backup` が HTTP 200 を返すことを確認(起動プロセスは停止済み)

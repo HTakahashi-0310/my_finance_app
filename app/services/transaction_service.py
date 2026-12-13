@@ -28,6 +28,7 @@ from app.schemas.transaction import (
     TransactionSearchCriteria,
     TransactionUpdate,
 )
+from app.services._audit import audited
 from app.services._errors import translate_integrity_error
 from app.services._money import normalize_money
 from app.services._transaction_rules import require_account, require_no_duplicate
@@ -80,6 +81,7 @@ class TransactionService:
             total_pages=total_pages,
         )
 
+    @audited("services.transaction", "明細登録", log_success=False)
     def create(self, data: TransactionCreate) -> TransactionRead:
         """通常明細(INCOME / EXPENSE)を1件登録する。
 
@@ -100,6 +102,7 @@ class TransactionService:
         )
         return result
 
+    @audited("services.transaction", "明細更新", id_param="transaction_id", log_success=False)
     def update(self, transaction_id: int, data: TransactionUpdate) -> TransactionRead:
         """通常明細を更新する。振替明細の単独更新・TRANSFERへの変更は拒否する。
 
@@ -139,6 +142,7 @@ class TransactionService:
         )
         return result
 
+    @audited("services.transaction", "明細削除", id_param="transaction_id", log_success=False)
     def delete(self, transaction_id: int) -> None:
         """通常明細を削除する。振替明細は拒否する。口座残高は補正しない。"""
         try:

@@ -1,229 +1,119 @@
 # 口座管理アプリ
 
-Python、NiceGUI、SQLAlchemy、SQLiteを使用する、Windows向けのローカル口座管理アプリです。
+Windows上で完全ローカルに動作する、個人から2名程度向けの口座管理アプリです。
+収入・支出・登録口座間の振替を管理し、CSV取込、明細の一括編集、ダッシュボード、DBバックアップと復元を備えます。
+口座番号・パスワード・認証情報は保持しません。
 
-この時点で実装されているのは、設計書のPhase 0・Phase 1、およびPhase 2の大半（設定系画面とCSV基盤）です。詳細な現状と業務ルールは `CLAUDE.md` と `docs/spec_base.md` を参照してください。
-
-## 実装済みの範囲
-
-### Phase 0: 開発基準
-
-- Pythonバージョンの指定
-- 依存バージョンの固定
-- RuffによるLintとフォーマット
-- mypyによる型チェック
-- pytestによるテスト
-- Git除外設定
-- Alembicの初期設定
-- NiceGUIの最小起動確認ページ
-
-### Phase 1: DB基盤とモデル
-
-- SQLAlchemy 2.x形式のDeclarative Base
-- SQLite EngineとSession factory
-- SQLite外部キー制約の有効化
-- 全8業務テーブル
-- Enum相当値
-- CHECK制約
-- 一意制約
-- 外部キー制約
-- 振替ペアの自己参照リレーション
-- 初期Alembicマイグレーション
-- 初期口座種seed
-- commitしないRepository基盤
-- 一時SQLite DBを使用するテスト
-
-### Phase 2: 設定系機能（大半）
-
-- 画面: `/settings`、`/settings/account-types`、`/settings/owners`、`/settings/categories`、`/settings/csv-formats`（サンプルCSVプレビュー付き）
-- Service: AccountType、Owner、Category、CsvFormat、CsvPreview、CsvImportPreparation
-- CSV基盤: `app/csv` の reader、transformer、validator
-- マイグレーション: `0001_initial_schema`、`0002_csv_format_v3_settings`
-
-## 未実装の範囲
-
-主な未実装機能は次のとおりです（詳細は `CLAUDE.md` の3.2を参照）。
-
-- 口座管理（Service・画面）
-- 明細管理（収入・支出）と振替ペアの作成・更新・削除
-- 明細一括編集
-- CSV取込保存（取込履歴・残高更新）
-- ダッシュボード
-- バックアップと復元
-- ロギング整備
+- 技術構成: Python 3.13 / NiceGUI / SQLAlchemy / SQLite / Alembic（バージョンは `requirements.txt` と `pyproject.toml` で固定）
+- 設計書: `docs/spec_base.md`、開発者向けの現状と業務ルール: `CLAUDE.md`、タスク管理: `TASKS.md`
 
 ## 動作環境
 
-- Windows 10またはWindows 11
-- Python 3.13
+- Windows 10 または Windows 11
+- Python 3.13（`py` ランチャーから `py -3.13` で起動できること）
 - ローカルファイルへ書込み可能な環境
-- Webブラウザー
+- Webブラウザー（アプリは `http://127.0.0.1:8080` で起動し、外部へは公開しません）
 
-アプリケーションはローカルホストで起動します。
+## 新規環境での起動手順
 
-## ディレクトリ構成
+プロジェクトルート（`run.bat` のあるフォルダ）で実行します。
 
-```text
-my_finance_app/
-├── app/            # config, database, main, seed, exceptions, models, repositories,
-│                   # schemas, services, views, csv
-├── alembic/        # マイグレーション（versions/ に 0001, 0002）
-├── tests/          # pytest（services/, repositories/, migrations/ など）
-├── data/           # SQLite DB（Git管理外）
-├── logs/
-├── docs/           # 設計書（spec_base.md）
-├── run.bat
-├── pyproject.toml
-└── requirements.txt
-```
-
-## 1. 仮想環境の作成
-
-PowerShellまたはコマンドプロンプトで、プロジェクトルートへ移動します。
-
-```powershell
+```bat
 cd C:\path\to\my_finance_app
-```
-
-Python 3.13を指定して仮想環境を作成します。
-
-```powershell
 py -3.13 -m venv .venv
+.venv\Scripts\python.exe -m pip install -r requirements.txt
+run.bat
 ```
 
-PowerShellで有効化する場合:
+`run.bat` は次の順で動作します。
 
-```powershell
-.\.venv\Scripts\Activate.ps1
-```
+1. `.venv` の存在を確認（なければ作成方法を表示して終了）
+2. `FINANCE_DB_PATH` が未設定なら `data\finance.db` を使用（`data` フォルダがなければ作成）
+3. `python -m alembic upgrade head` でDBを作成・最新スキーマへ更新（既存データは保全されます）
+4. `python -m app.main` でアプリを起動
 
-コマンドプロンプトで有効化する場合:
+起動後、ブラウザーで `http://127.0.0.1:8080` を開きます（既定ではブラウザーが自動で開きます）。
+停止する場合は、起動したコンソールで `Ctrl+C` を押します。
+
+初期データ（口座種5件: 銀行口座、証券口座、現金・財布、クレジットカード、電子マネー）が必要な場合は、`python -m app.seed` で登録できます（再実行しても重複しません）。
+
+## 環境変数
+
+すべて任意です。未設定の場合は既定値を使用します。
+
+| 変数 | 既定値 | 内容 |
+|---|---|---|
+| `FINANCE_DB_PATH` | `data\finance.db` | SQLite DBファイルのパス |
+| `FINANCE_LOG_PATH` | `logs\app.log` | ログファイルのパス（1MB x 5世代でローテーション） |
+| `FINANCE_BACKUP_DIR` | `data\backups` | バックアップの保存先フォルダ |
+
+相対パスの既定値はプロジェクトルート基準です。`run.bat` を使う場合、`FINANCE_DB_PATH` を設定すると、マイグレーションとアプリの両方がそのDBを使用します。
+
+### 開発用の試行（一時DB・一時バックアップで起動）
+
+利用者の `data\finance.db` に触れずに動作を試す例です。
+
+コマンドプロンプト:
 
 ```bat
-.venv\Scripts\activate.bat
+set FINANCE_DB_PATH=%TEMP%\trial\finance.db
+set FINANCE_LOG_PATH=%TEMP%\trial\app.log
+set FINANCE_BACKUP_DIR=%TEMP%\trial\backups
+mkdir "%TEMP%\trial"
+run.bat
 ```
 
-PowerShellの実行ポリシーにより有効化できない場合も、以降のコマンドで `.venv\Scripts\python.exe` を直接使用できます。
-
-Pythonの確認:
+PowerShell:
 
 ```powershell
-python --version
-```
-
-期待結果:
-
-```text
-Python 3.13.x
-```
-
-## 2. 依存関係のインストール
-
-```powershell
-python -m pip install --upgrade pip
-python -m pip install -r requirements.txt
-python -m pip freeze
-```
-
-失敗した場合は、仮想環境、Pythonバージョン、`requirements.txt` の配置、ネットワークやプロキシ設定を確認してください。
-
-## 3. DBパスの確認
-
-既定のDBパスは `data\finance.db` です。
-
-PowerShellで別の場所を使う場合:
-
-```powershell
-$env:FINANCE_DB_PATH = "C:\data\my_finance\finance.db"
-```
-
-コマンドプロンプトの場合:
-
-```bat
-set FINANCE_DB_PATH=C:\data\my_finance\finance.db
-```
-
-## 4. Alembicマイグレーション
-
-Alembic環境は初期化済みです。`alembic init alembic` は実行しません。
-
-```powershell
-python -m alembic current
-python -m alembic upgrade head
-python -m alembic current
-```
-
-期待されるrevision:
-
-```text
-0002_csv_format_v3_settings (head)
-```
-
-初期マイグレーションは空DBへの新規導入用です。既存DBに同名テーブルがある場合は、そのまま適用しないでください。
-
-次のコマンドは業務テーブルを削除する破壊的操作です。利用者データが入ったDBでは実行しないでください。
-
-```powershell
-python -m alembic downgrade base
-```
-
-## 5. DB作成
-
-DBはAlembicマイグレーションによって作成します。
-
-```powershell
-python -m alembic upgrade head
-```
-
-通常運用では `Base.metadata.create_all()` をDB初期化に使用しません。テストでは一時DBの準備に使用します。
-
-## 6. seed実行
-
-```powershell
-python -m app.seed
-```
-
-初回の期待結果:
-
-```text
-seed completed: inserted=5, updated=0, unchanged=0
-```
-
-登録される口座種:
-
-1. 銀行口座
-2. 証券口座
-3. 現金・財布
-4. クレジットカード
-5. 電子マネー
-
-同じDBへ再実行した場合の期待結果:
-
-```text
-seed completed: inserted=0, updated=0, unchanged=5
-```
-
-seedは名義、カテゴリ、口座、明細、CSVフォーマット、CSV取込履歴を登録しません。
-
-## 7. アプリ起動
-
-```powershell
-python -m app.main
-```
-
-または:
-
-```powershell
+$env:FINANCE_DB_PATH = "$env:TEMP\trial\finance.db"
+$env:FINANCE_LOG_PATH = "$env:TEMP\trial\app.log"
+$env:FINANCE_BACKUP_DIR = "$env:TEMP\trial\backups"
+New-Item -ItemType Directory -Force "$env:TEMP\trial" | Out-Null
 .\run.bat
 ```
 
-設定系の画面（`/settings` 以下）は利用できます。口座・明細・取込・ダッシュボードなどの業務画面は未実装で、`/` は暫定の開発状況ページです。
+環境変数はそのコンソールの間だけ有効です。試行後は `%TEMP%\trial` を削除してかまいません。
 
-`run.bat` は `alembic upgrade head` を実行してから `python -m app.main` を起動します。
+## 画面一覧
 
-既定のアクセス先は `http://127.0.0.1:8080` です。停止する場合は、起動したコンソールで `Ctrl+C` を押します。
+| 画面 | パス | 内容 |
+|---|---|---|
+| ダッシュボード | `/` | 総資産、口座別残高、月次収支、カテゴリ別支出、推計資産推移 |
+| 明細一覧 | `/transactions` | 検索・絞込み、収入/支出/振替の登録・編集・削除 |
+| 明細一括編集 | `/bulk-edit` | 複数明細の入力・編集・削除と一括保存、CSV取込結果の受取 |
+| 口座管理 | `/accounts` | 口座の登録・編集・無効化、残高の手動更新 |
+| CSVインポート | `/import` | フォーマット選択、アップロード、行別プレビュー、重複確認 |
+| 設定トップ | `/settings` | 設定メニュー |
+| 口座種管理 | `/settings/account-types` | 口座種の管理 |
+| 名義管理 | `/settings/owners` | 名義の管理 |
+| カテゴリ管理 | `/settings/categories` | 収入・支出カテゴリの階層管理 |
+| CSVフォーマット管理 | `/settings/csv-formats` | CSV構文・金額正規化・列マッピング・変換ルール |
+| バックアップ | `/settings/backup` | DBのバックアップ作成・一覧・復元 |
 
-## 8. テストと品質確認
+## 基本の使い方
+
+1. **マスタ設定**: `/settings` から口座種・名義・カテゴリを登録します（マスタは削除せず無効化します）。
+2. **口座**: `/accounts` で口座を登録し、現在残高を入力します。
+3. **CSVフォーマット**: `/settings/csv-formats` で金融機関ごとのCSV形式（区切り・文字コード・ヘッダー行、金額方式、列マッピング、取引区分の対応表）を登録します。サンプルCSVでプレビューを確認できます。JSON直接入力は詳細設定扱いで、通常は不要です。
+4. **取込**: `/import` でフォーマットと対象口座を選び、CSVをアップロードします（上限5MB・5000行）。行ごとの判定（取込可・重複・エラー・振替候補）を確認し、必要なら残高更新を選択して一括編集へ進みます。
+5. **一括編集**: `/bulk-edit` で取込結果を確認・修正して保存します。1件でもエラーがあれば全件保存されません。重複行は初期状態で取込対象外です。
+6. **ダッシュボード**: `/` で総資産と収支を確認します。
+
+振替は `/transactions` または `/bulk-edit` から登録します。2口座に対応する2明細が同時に作られ、編集・削除は常に2明細まとめて行われます。
+
+## バックアップと復元
+
+画面 `/settings/backup` から操作します。
+
+- 保存先: `data\backups\`（`FINANCE_BACKUP_DIR` で変更可）
+- ファイル名: 手動バックアップは `finance_backup_YYYYMMDD_HHMMSS.db`、復元前の自動退避は `finance_before_restore_YYYYMMDD_HHMMSS.db`
+- 世代は自動削除しません。バックアップ実行時に、保存先のバックアップ（手動と自動退避の合計）が今回の分を含めて4件以上あると、件数が通知されます。不要なファイルは利用者が手動で整理してください。
+- 復元: 保存先の一覧から選び、確認ダイアログで実行します。復元前に現在のDBが自動退避されます。アプリより新しいスキーマのバックアップは復元できません。
+- **復元後はアプリを再起動してください。** 古いスキーマのバックアップを復元した場合は、再起動時の `run.bat`（`alembic upgrade head`）で最新スキーマへ更新されます。
+- 取得・書き戻しにはSQLiteのbackup APIを使用します。DBファイルとバックアップはGitへ追加しません（`.gitignore` で除外済み）。
+
+## テストと品質確認
 
 次の4コマンドがすべて成功することを確認します。
 
@@ -234,120 +124,44 @@ python -m app.main
 .venv\Scripts\python.exe -m mypy
 ```
 
-自動整形する場合:
+自動整形する場合は `.venv\Scripts\python.exe -m ruff format .` を実行します。テストは一時DB・一時ログ・一時バックアップフォルダを使用し、`data\finance.db`、`data\backups\`、`logs\app.log` には触れません。
 
-```powershell
-.venv\Scripts\python.exe -m ruff format .
-```
+## 既知の制約
 
-テストはpytestの一時DB／インメモリDBを使用し、通常の `data\finance.db` は使用しません。`docs/` はRuffの対象外です。
+- クレジットカード利用明細は対象外です（銀行引落の時点で支出として登録します）。
+- 証券の保有銘柄・数量・時価評価・含み損益は扱いません。確定した売却益・配当は収入、確定損は支出として登録します。
+- 口座残高は明細とは独立したスナップショットです。明細の登録・編集・削除では残高は自動更新されません（残高の手動更新、またはCSV取込時の残高採用で更新します）。
+- ダッシュボードの資産推移は、現在残高から登録済み明細を逆算した推計です。
+- CSVは1行目などにヘッダー行があるものだけ対応します。ヘッダーなしCSV（列番号指定）は未対応です。
+- 負数の `△` / `▲` 表記には対応していません。
+- CSVからの振替の自動判定は行いません（一括編集画面で手動変換します）。
+- グラフはNiceGUI同梱のplotly.jsで描画するため、`plotly` パッケージのインストールは不要です。
+- 取込履歴の閲覧画面はありません（DBには記録されます）。
+- クラウド同期、複数端末同時編集、外部金融API連携、ユーザー認証は対象外です。
 
-## 9. 主なDB制約
-
-### 口座種と名義
-
-- 名称は一意
-- 表示順の既定値は0
-- 有効フラグの既定値はtrue
-
-### カテゴリ
-
-- 区分は `INCOME` または `EXPENSE`
-- 親カテゴリは同じテーブルを参照
-- 自分自身を直接の親にできない
-- 複数階層の循環と親子区分の一致はServiceで検証する
-
-### 口座
-
-- 口座種と名義は必須
-- 残高は `NUMERIC(15, 2)`
-- Pythonでは `Decimal`
-- 有効フラグによる論理無効化を使用する
-
-### 取引
-
-- 取引日列は `transaction_date`
-- 区分は `INCOME`、`EXPENSE`、`TRANSFER`
-- 金額0は禁止
-- 金額は `NUMERIC(15, 2)`
-- Pythonでは `Decimal`
-- 状態は `CONFIRMED` または `PENDING`
-- 振替相手は自己参照外部キー
-- 振替相手IDは一意
-- 自分自身を振替相手にできない
-- 重複キーは `account_id`、`transaction_date`、`amount`、`memo`
-
-### CSVフォーマット
-
-- ヘッダー行番号は0以上
-- 区切り文字は空文字不可
-- 文字コードは空文字不可
-- CSV内部項目名は固定された許可値のみ
-- 変換ルールはJSON文字列として保存
-- Python式や任意コードを実行しない
-
-## 10. Repositoryとトランザクション
-
-Repositoryは `commit`、`rollback`、業務検証、NiceGUI操作を行いません。必要に応じて `flush` できます。
-
-トランザクション境界はApplication Serviceまたは独立ユースケースが管理します。Phase 1では、seedが独立ユースケースとしてcommitとrollbackを管理します。
-
-## 11. トラブルシューティング
-
-### `No module named app`
-
-プロジェクトルートでコマンドを実行しているか確認してください。
-
-```powershell
-cd C:\path\to\my_finance_app
-python -m app.main
-```
-
-### `No module named alembic` または `No module named nicegui`
-
-```powershell
-python -m pip install -r requirements.txt
-```
-
-### `table ... already exists`
-
-空DB用の初期マイグレーションを既存テーブルがあるDBへ適用している可能性があります。DBファイルを削除してよいか不明な場合は削除せず、既存スキーマの調査と専用移行を行ってください。
-
-### `FOREIGN KEY constraint failed`
-
-参照先マスタの存在、削除順、共通Engine生成処理の利用を確認してください。
-
-### `UNIQUE constraint failed`
-
-口座種名、名義名、CSVフォーマット名、明細の重複キー、振替相手ID、CSV列マッピングの組合せを確認してください。
-
-### PowerShellで仮想環境を有効化できない
-
-```powershell
-.\.venv\Scripts\python.exe -m pytest
-.\.venv\Scripts\python.exe -m alembic upgrade head
-.\.venv\Scripts\python.exe -m app.seed
-.\.venv\Scripts\python.exe -m app.main
-```
-
-## 12. DBファイルの取扱い
-
-SQLite DB、バックアップ、ログはGitへ追加しません。利用者データを含むSQLite DBをソースコードリポジトリへcommitしないでください。
-
-## 13. 次Phaseへの拡張方針
-
-依存方向は次を維持します。
+## ディレクトリ構成
 
 ```text
-NiceGUI View
-    ↓
-Application Service
-    ↓
-Repository
-    ↓
-SQLAlchemy Session / Model
-    ↓
-SQLite
+my_finance_app/
+├── app/            # main, config, database, logger, exceptions, models, repositories,
+│                   # schemas, services, views, components, csv
+├── alembic/        # マイグレーション（versions/）
+├── tests/          # pytest（services, repositories, csv, integration など）
+├── data/           # SQLite DBとバックアップ（Git管理外）
+├── logs/           # ログ（Git管理外）
+├── docs/           # 設計書（spec_base.md）
+├── run.bat
+├── pyproject.toml
+└── requirements.txt
 ```
 
-ViewからRepositoryまたはSessionを直接呼び出しません。ServiceはDTO入力の検証、業務ルール、複数Repositoryの協調、トランザクション境界、予測可能なDB例外から業務例外への変換を担当します。Repositoryは永続化と検索に限定します。
+依存方向は View → Service → Repository → Model → SQLite です。ViewからRepositoryやSessionを直接使わず、トランザクション境界はServiceが管理します。
+
+## トラブルシューティング
+
+- `No module named app`: プロジェクトルートでコマンドを実行してください。
+- `No module named alembic` / `nicegui`: `.venv\Scripts\python.exe -m pip install -r requirements.txt` を実行してください。
+- `table ... already exists`: 既存テーブルのあるDBへ初期マイグレーションを適用した可能性があります。DBファイルを削除せず、スキーマを調査してください。
+- `FOREIGN KEY constraint failed` / `UNIQUE constraint failed`: 参照先マスタの存在、または重複する明細・名称がないか確認してください。
+- 復元後に画面が古いまま: アプリを再起動してください。
+- ログは `logs\app.log` に出力されます。画面にはスタックトレースを表示しません。

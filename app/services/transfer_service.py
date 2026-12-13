@@ -22,6 +22,7 @@ from app.schemas.transaction import (
     TransferRead,
     TransferUpdate,
 )
+from app.services._audit import audited
 from app.services._errors import translate_integrity_error
 from app.services._money import normalize_money
 from app.services._transaction_rules import require_account, require_no_duplicate
@@ -36,6 +37,7 @@ class TransferService:
     def __init__(self, session_factory: sessionmaker[Session]) -> None:
         self._session_factory = session_factory
 
+    @audited("services.transfer", "振替作成", log_success=False)
     def create(self, data: TransferCreate) -> TransferRead:
         """振替を登録する(出金側は負、入金側は正の2明細を同一トランザクションで作成)。
 
@@ -63,6 +65,7 @@ class TransferService:
         )
         return result
 
+    @audited("services.transfer", "振替更新", id_param="transaction_id", log_success=False)
     def update(self, transaction_id: int, data: TransferUpdate) -> TransferRead:
         """振替ペアを更新する。transaction_id はペアのどちら側のIDでもよい。
 
@@ -112,6 +115,7 @@ class TransferService:
         )
         return result
 
+    @audited("services.transfer", "振替削除", id_param="transaction_id", log_success=False)
     def delete(self, transaction_id: int) -> None:
         """振替ペアを2件同時に削除する。口座残高は補正しない。"""
         try:
@@ -132,6 +136,7 @@ class TransferService:
             "振替を削除しました: outgoing_id=%s incoming_id=%s", outgoing_id, incoming_id
         )
 
+    @audited("services.transfer", "振替へ区分変換", id_param="transaction_id", log_success=False)
     def convert_to_transfer(self, transaction_id: int, data: TransferCreate) -> TransferRead:
         """通常明細を振替へ変換する(元の明細を削除し、振替ペアを新規作成)。
 
@@ -162,6 +167,7 @@ class TransferService:
         )
         return result
 
+    @audited("services.transfer", "通常明細へ変換", id_param="transaction_id", log_success=False)
     def convert_to_normal(self, transaction_id: int, data: TransactionCreate) -> TransactionRead:
         """振替を通常明細へ変換する(ペア2件を削除し、通常明細を1件新規作成)。
 

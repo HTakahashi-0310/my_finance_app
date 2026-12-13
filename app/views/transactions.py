@@ -353,13 +353,9 @@ def register_transaction_page() -> None:
                     result = service.search(
                         build_search_criteria(**applied, page=result.total_pages)
                     )
-            except ApplicationError as error:
-                table.set_error(error)
-                summary.set_text("")
-                notify_exception(error)
-                return
             except Exception as exc:
                 table.set_error(exc)
+                summary.set_text("")
                 report_exception(exc, "明細一覧の取得")
                 return
             finally:
@@ -392,8 +388,8 @@ def register_transaction_page() -> None:
                     "keyword": keyword_input.value,
                 }
                 build_search_criteria(**values)
-            except ApplicationError as error:
-                notify_exception(error)
+            except Exception as error:
+                report_exception(error, "検索条件の検証")
                 return
             applied.clear()
             applied.update(values)
@@ -457,9 +453,6 @@ def register_transaction_page() -> None:
             """Service 操作を実行し、成否を返す。成功時は通知して一覧を再読み込みする。"""
             try:
                 message = operation()
-            except ApplicationError as error:
-                notify_exception(error)
-                return False
             except Exception as exc:
                 report_exception(exc, context)
                 return False
@@ -525,8 +518,8 @@ def register_transaction_page() -> None:
                     values = form.get_values()
                     action = decide_save_action(original, values)
                     operation = build_save_call(action, original, values)
-                except ApplicationError as error:
-                    notify_exception(error)
+                except Exception as error:
+                    report_exception(error, "明細の保存内容の検証")
                     return
                 if requires_conversion_confirm(action):
                     source = original.type if original is not None else values.type

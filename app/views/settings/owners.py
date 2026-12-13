@@ -6,8 +6,8 @@ from collections.abc import Callable
 
 from nicegui import ui
 
+from app.components.notification import report_exception
 from app.database import SessionLocal
-from app.exceptions import ApplicationError
 from app.layout import app_layout
 from app.schemas.master import OwnerCreate, OwnerRead, OwnerUpdate
 from app.services.owner_service import OwnerService
@@ -24,9 +24,6 @@ def register_owner_page() -> None:
     def owner_page() -> None:
         service = OwnerService(SessionLocal)
         include_inactive = {"value": False}
-
-        def notify_error(error: ApplicationError) -> None:
-            ui.notify(str(error), type="negative", position="top")
 
         def display_order_value(value: float | int | None) -> int:
             if value is None:
@@ -78,8 +75,8 @@ def register_owner_page() -> None:
                                 ),
                             )
                             message = "名義を更新しました。"
-                    except ApplicationError as error:
-                        notify_error(error)
+                    except Exception as error:
+                        report_exception(error, "名義管理", position="top")
                         return
                     dialog.close()
                     ui.notify(message, type="positive", position="top")
@@ -109,8 +106,8 @@ def register_owner_page() -> None:
                             service.activate_owner if activating else service.deactivate_owner
                         )
                         operation(entity.id)
-                    except ApplicationError as error:
-                        notify_error(error)
+                    except Exception as error:
+                        report_exception(error, "名義管理", position="top")
                         return
                     dialog.close()
                     ui.notify(
@@ -130,8 +127,8 @@ def register_owner_page() -> None:
         def owner_list() -> None:
             try:
                 items = service.list_owners(include_inactive=include_inactive["value"])
-            except ApplicationError as error:
-                notify_error(error)
+            except Exception as error:
+                report_exception(error, "名義管理", position="top")
                 ui.label("名義を取得できませんでした。").classes("text-sm text-red-700")
                 return
 

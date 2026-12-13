@@ -8,9 +8,8 @@ from typing import Any
 
 from nicegui import ui
 
-from app.components.notification import notify_exception, notify_warning
+from app.components.notification import notify_warning, report_exception
 from app.database import SessionLocal
-from app.exceptions import ApplicationError
 from app.layout import app_layout
 from app.models.enums import (
     CsvAmountMode,
@@ -87,8 +86,8 @@ def register_csv_format_page() -> None:
         service = CsvFormatService(SessionLocal)
         include_inactive = {"value": False}
 
-        def notify_error(error: ApplicationError) -> None:
-            ui.notify(str(error), type="negative", position="top")
+        def notify_error(error: Exception) -> None:
+            report_exception(error, "CSVフォーマット管理", position="top")
 
         def header_row_value(value: float | int | None) -> int:
             if value is None:
@@ -320,11 +319,11 @@ def register_csv_format_page() -> None:
                                 ),
                             )
                             message = "CSVフォーマットを更新しました。"
-                    except (ValueError, ApplicationError) as error:
-                        if isinstance(error, ApplicationError):
-                            notify_error(error)
-                        else:
-                            ui.notify(str(error), type="negative", position="top")
+                    except ValueError as error:
+                        ui.notify(str(error), type="negative", position="top")
+                        return
+                    except Exception as error:
+                        report_exception(error, "CSVフォーマット管理", position="top")
                         return
                     dialog.close()
                     ui.notify(message, type="positive", position="top")
@@ -354,8 +353,8 @@ def register_csv_format_page() -> None:
                             service.activate_format if activating else service.deactivate_format
                         )
                         operation(entity.id)
-                    except ApplicationError as error:
-                        notify_error(error)
+                    except Exception as error:
+                        report_exception(error, "CSVフォーマット管理", position="top")
                         return
                     dialog.close()
                     ui.notify(
@@ -465,9 +464,9 @@ def register_csv_format_page() -> None:
                                 ),
                             )
                             message = "列マッピングを更新しました。"
-                    except (ValueError, ApplicationError) as error:
+                    except Exception as error:
                         save_button.enable()
-                        notify_exception(error)
+                        report_exception(error, "CSVフォーマット管理", position="top")
                         return
                     for warning in saved.warnings:
                         notify_warning(warning)
@@ -495,8 +494,8 @@ def register_csv_format_page() -> None:
                 def delete_column() -> None:
                     try:
                         service.delete_column(entity.id)
-                    except ApplicationError as error:
-                        notify_error(error)
+                    except Exception as error:
+                        report_exception(error, "CSVフォーマット管理", position="top")
                         return
                     dialog.close()
                     ui.notify(
@@ -516,8 +515,8 @@ def register_csv_format_page() -> None:
         def open_mapping_dialog(csv_format_id: int) -> None:
             try:
                 csv_format = service.get_format(csv_format_id)
-            except ApplicationError as error:
-                notify_error(error)
+            except Exception as error:
+                report_exception(error, "CSVフォーマット管理", position="top")
                 return
             dialog = ui.dialog()
             with dialog, ui.card().classes("w-[1050px] max-w-[96vw] p-6 gap-5"):
@@ -605,8 +604,8 @@ def register_csv_format_page() -> None:
                 def validate_required_fields() -> None:
                     try:
                         service.validate_required_fields(csv_format.id)
-                    except ApplicationError as error:
-                        notify_error(error)
+                    except Exception as error:
+                        report_exception(error, "CSVフォーマット管理", position="top")
                         return
                     ui.notify(
                         "必須内部項目が揃っています。",
@@ -627,8 +626,8 @@ def register_csv_format_page() -> None:
         def format_list() -> None:
             try:
                 items = service.list_formats(include_inactive=include_inactive["value"])
-            except ApplicationError as error:
-                notify_error(error)
+            except Exception as error:
+                report_exception(error, "CSVフォーマット管理", position="top")
                 ui.label("CSVフォーマットを取得できませんでした。").classes("text-sm text-red-700")
                 return
 

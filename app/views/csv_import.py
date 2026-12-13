@@ -250,14 +250,6 @@ def register_csv_import_page() -> None:
             finally:
                 state["busy"] = False
                 upload.reset()
-            _logger.info(
-                "CSV解析を表示 account_id=%s format_id=%s rows=%s importable=%s error=%s",
-                account_id,
-                format_id,
-                result.total_count,
-                result.importable_count,
-                result.error_count,
-            )
             state["analysis"] = result
             state["update_balance"] = False
             state["filter"] = FILTER_ALL

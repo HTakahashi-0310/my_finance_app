@@ -7,9 +7,8 @@ from typing import TypedDict
 from nicegui import ui
 
 from app.components.confirm_dialog import open_confirm_dialog
-from app.components.notification import notify_exception
+from app.components.notification import report_exception
 from app.database import SessionLocal
-from app.exceptions import ApplicationError
 from app.layout import app_layout
 from app.models.enums import CategoryType
 from app.schemas.master import CategoryCreate, CategoryRead, CategoryUpdate
@@ -43,9 +42,6 @@ def register_category_page() -> None:
             "category_type": CategoryType.EXPENSE,
             "include_inactive": False,
         }
-
-        def notify_error(error: ApplicationError) -> None:
-            notify_exception(error)
 
         def display_order_value(value: float | int | None) -> int:
             if value is None:
@@ -157,15 +153,16 @@ def register_category_page() -> None:
                                 ),
                             )
                             message = "カテゴリを更新しました。"
-                    except (ApplicationError, ValueError) as error:
-                        if isinstance(error, ApplicationError):
-                            notify_error(error)
-                        else:
-                            ui.notify(
-                                "カテゴリ区分または親カテゴリが不正です。",
-                                type="negative",
-                                position="top",
-                            )
+                    except ValueError:
+                        ui.notify(
+                            "カテゴリ区分または親カテゴリが不正です。",
+                            type="negative",
+                            position="top",
+                        )
+                        save_button.enable()
+                        return
+                    except Exception as error:
+                        report_exception(error, "カテゴリ管理", position="top")
                         save_button.enable()
                         return
                     dialog.close()
@@ -238,8 +235,8 @@ def register_category_page() -> None:
                                 dialog.close()
                                 open_cascade_confirmation(entity, result.active_descendants)
                                 return
-                    except ApplicationError as error:
-                        notify_error(error)
+                    except Exception as error:
+                        report_exception(error, "カテゴリ管理", position="top")
                         status_button.enable()
                         return
                     dialog.close()
@@ -264,8 +261,8 @@ def register_category_page() -> None:
                     include_inactive=state["include_inactive"],
                 )
                 all_items = list_all_categories(include_inactive=True)
-            except ApplicationError as error:
-                notify_error(error)
+            except Exception as error:
+                report_exception(error, "カテゴリ管理", position="top")
                 ui.label("カテゴリを取得できませんでした。").classes("text-sm text-red-700")
                 return
 

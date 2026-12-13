@@ -44,4 +44,11 @@ class CsvRowError(ApplicationError):
 
 
 class BackupRestoreError(ApplicationError):
-    """バックアップまたは復元に失敗した場合の例外。"""
+    """バックアップまたは復元に失敗した場合の例外。
+
+    復元の途中で失敗した場合、退避済みファイル名を safety_backup_filename に持つ。
+    """
+
+    def __init__(self, message: str = "", *, safety_backup_filename: str | None = None) -> None:
+        super().__init__(message)
+        self.safety_backup_filename = safety_backup_filename

@@ -34,7 +34,7 @@ _SETTINGS_CARDS = (
         "SQLiteデータベースの保存と復元",
         "backup",
         "/settings/backup",
-        False,
+        True,
     ),
 )
 

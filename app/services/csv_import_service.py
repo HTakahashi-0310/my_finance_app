@@ -48,6 +48,7 @@ from app.schemas.csv_import import (
     ImportDraft,
     TransactionDuplicateKey,
 )
+from app.services._audit import audited
 from app.services._money import normalize_money
 from app.services.csv_format_service import CsvFormatService
 
@@ -87,6 +88,7 @@ class CsvImportService:
     def __init__(self, session_factory: sessionmaker[Session]) -> None:
         self._session_factory = session_factory
 
+    @audited("services.csv_import", "CSV解析", id_param="account_id", log_success=False)
     def analyze(
         self,
         account_id: int,
@@ -100,6 +102,12 @@ class CsvImportService:
         ヘッダーや列マッピングが不正な場合は ApplicationError を送出する。
         行単位の問題は例外にせず、各行の status と reasons に入れる。
         """
+        get_logger("services.csv_import").info(
+            "CSV取込を開始します: account_id=%s csv_format_id=%s size_bytes=%s",
+            account_id,
+            csv_format_id,
+            len(content),
+        )
         csv_format, previous_balance = self._load_format_and_check_account(
             account_id, csv_format_id
         )

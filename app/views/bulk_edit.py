@@ -25,7 +25,6 @@ from app.components.category_selector import build_category_options
 from app.components.confirm_dialog import open_confirm_dialog
 from app.components.notification import (
     error_message,
-    notify_exception,
     notify_success,
     notify_warning,
     report_exception,
@@ -674,9 +673,6 @@ def register_bulk_edit_page() -> None:
                 rows = fetch_existing_rows(
                     transaction_service, account_id, start, end, grid.new_key
                 )
-            except ApplicationError as error:
-                notify_exception(error)
-                return
             except Exception as exc:
                 report_exception(exc, "明細の読込")
                 return
@@ -741,9 +737,6 @@ def register_bulk_edit_page() -> None:
             build = grid.build_drafts()
             try:
                 result = bulk_service.validate(account_id, build.drafts)
-            except ApplicationError as error:
-                notify_exception(error)
-                return False
             except Exception as exc:
                 report_exception(exc, "明細の検証")
                 return False
@@ -838,7 +831,7 @@ def register_bulk_edit_page() -> None:
                 back_to_import_button.set_visibility(
                     draft is not None and is_balance_mismatch_error(error)
                 )
-                notify_exception(error)
+                report_exception(error, "明細の一括保存")
                 return
             except Exception as exc:
                 set_banner(SAVE_FAILED_MESSAGE)

@@ -14,9 +14,9 @@ from app.components.master_options import build_master_options
 from app.components.money_input import MoneyInput, MoneySign, format_money, parse_money
 from app.components.notification import (
     notify_error,
-    notify_exception,
     notify_success,
     notify_warning,
+    report_exception,
 )
 from app.components.page_header import page_header
 from app.database import SessionLocal
@@ -92,8 +92,8 @@ def register_account_page() -> None:
                     account_type_service.list_account_types(include_inactive=True)
                 )
                 owners = tuple(owner_service.list_owners(include_inactive=True))
-            except ApplicationError as error:
-                notify_exception(error)
+            except Exception as error:
+                report_exception(error, "口座フォームの選択肢取得")
                 return
             type_options = build_master_options(
                 account_types, current_id=entity.account_type_id if entity else None
@@ -177,12 +177,12 @@ def register_account_page() -> None:
                                 ),
                             )
                             message = "口座を更新しました。"
-                    except ApplicationError as error:
-                        notify_exception(error)
-                        save_button.enable()
-                        return
                     except ValueError:
                         notify_error("入力内容が正しくありません。")
+                        save_button.enable()
+                        return
+                    except Exception as error:
+                        report_exception(error, "口座の保存")
                         save_button.enable()
                         return
                     dialog.close()
@@ -257,8 +257,8 @@ def register_account_page() -> None:
                         )
                         assert new_balance is not None
                         new_balance = service.validate_balance(new_balance)
-                    except ApplicationError as error:
-                        notify_exception(error)
+                    except Exception as error:
+                        report_exception(error, "残高の検証")
                         return
                     if new_balance == account.current_balance:
                         notify_warning("残高が変更されていません。")

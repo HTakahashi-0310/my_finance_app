@@ -24,6 +24,7 @@ from app.schemas.master import (
     CategoryRead,
     CategoryUpdate,
 )
+from app.services._audit import audited
 
 
 class CategoryService:
@@ -48,6 +49,7 @@ class CategoryService:
             )
             return tuple(self._to_read(entity) for entity in entities)
 
+    @audited("services.category", "カテゴリ作成")
     def create_category(self, data: CategoryCreate) -> CategoryRead:
         """カテゴリを新規登録する。"""
         name = self._normalize_name(data.name)
@@ -80,6 +82,7 @@ class CategoryService:
                 "カテゴリを保存できませんでした。入力内容を確認してください。"
             ) from error
 
+    @audited("services.category", "カテゴリ更新", id_param="category_id")
     def update_category(self, category_id: int, data: CategoryUpdate) -> CategoryRead:
         """既存のカテゴリを更新する。"""
         name = self._normalize_name(data.name)
@@ -114,6 +117,7 @@ class CategoryService:
                 "カテゴリを保存できませんでした。入力内容を確認してください。"
             ) from error
 
+    @audited("services.category", "カテゴリ無効化", id_param="category_id")
     def deactivate_category(
         self,
         category_id: int,
@@ -146,6 +150,7 @@ class CategoryService:
                 deactivated_ids=tuple(target.id for target in targets),
             )
 
+    @audited("services.category", "カテゴリ再有効化", id_param="category_id")
     def activate_category(self, category_id: int) -> CategoryRead:
         """カテゴリを再有効化する。"""
         with session_scope(self._session_factory) as session:

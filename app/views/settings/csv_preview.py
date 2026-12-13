@@ -6,7 +6,6 @@ from collections.abc import Callable
 
 from nicegui import events, ui
 
-from app.exceptions import ApplicationError
 from app.schemas.csv_format import CsvFormatRead
 from app.schemas.csv_preview import CsvPreviewResult
 from app.services.csv_preview_service import CsvPreviewService
@@ -15,7 +14,7 @@ from app.services.csv_preview_service import CsvPreviewService
 def open_csv_preview_dialog(
     csv_format: CsvFormatRead,
     *,
-    notify_error: Callable[[ApplicationError], None],
+    notify_error: Callable[[Exception], None],
 ) -> None:
     """保存済みCSVフォーマットでサンプルCSVをプレビューする。"""
     preview_service = CsvPreviewService()
@@ -83,7 +82,7 @@ def open_csv_preview_dialog(
                     content=await event.file.read(),
                     csv_format=csv_format,
                 )
-            except ApplicationError as error:
+            except Exception as error:
                 notify_error(error)
                 return
             render_result(result)

@@ -34,6 +34,7 @@ from app.schemas.csv_format import (
     CsvFormatRead,
     CsvFormatUpdate,
 )
+from app.services._audit import audited
 
 
 class _FormatValues(NamedTuple):
@@ -97,6 +98,7 @@ class CsvFormatService:
             entity = self._get_format_required(CsvFormatRepository(session), csv_format_id)
             return self._format_to_read(entity)
 
+    @audited("services.csv_format", "CSVフォーマット作成")
     def create_format(self, data: CsvFormatCreate) -> CsvFormatRead:
         """CSVフォーマットを新規登録する。"""
         values = self._validate_format_values(data)
@@ -130,6 +132,7 @@ class CsvFormatService:
                 "同じ名前のCSVフォーマットが既に登録されています。"
             ) from error
 
+    @audited("services.csv_format", "CSVフォーマット更新", id_param="csv_format_id")
     def update_format(self, csv_format_id: int, data: CsvFormatUpdate) -> CsvFormatRead:
         """CSVフォーマットを更新する。"""
         values = self._validate_format_values(data)
@@ -162,6 +165,7 @@ class CsvFormatService:
                 "同じ名前のCSVフォーマットが既に登録されています。"
             ) from error
 
+    @audited("services.csv_format", "CSVフォーマット無効化", id_param="csv_format_id")
     def deactivate_format(self, csv_format_id: int) -> CsvFormatRead:
         """CSVフォーマットを無効化する。"""
         with session_scope(self._session_factory) as session:
@@ -171,6 +175,7 @@ class CsvFormatService:
             repository.flush()
             return self._format_to_read(entity)
 
+    @audited("services.csv_format", "CSVフォーマット再有効化", id_param="csv_format_id")
     def activate_format(self, csv_format_id: int) -> CsvFormatRead:
         """CSVフォーマットを再有効化する。"""
         with session_scope(self._session_factory) as session:
@@ -180,6 +185,7 @@ class CsvFormatService:
             repository.flush()
             return self._format_to_read(entity)
 
+    @audited("services.csv_format", "CSV列マッピング追加", id_param="csv_format_id")
     def add_column(
         self,
         csv_format_id: int,
@@ -222,6 +228,7 @@ class CsvFormatService:
         except IntegrityError as error:
             raise CsvFormatError("CSV列マッピングを保存できませんでした。") from error
 
+    @audited("services.csv_format", "CSV列マッピング更新", id_param="column_id")
     def update_column(
         self,
         column_id: int,
@@ -260,6 +267,7 @@ class CsvFormatService:
         except IntegrityError as error:
             raise CsvFormatError("CSV列マッピングを保存できませんでした。") from error
 
+    @audited("services.csv_format", "CSV列マッピング削除", id_param="column_id")
     def delete_column(self, column_id: int) -> None:
         """CSV列マッピングを物理削除する。"""
         with session_scope(self._session_factory) as session:

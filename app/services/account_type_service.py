@@ -12,6 +12,7 @@ from app.exceptions import DuplicateMasterError, EntityNotFoundError, Validation
 from app.models.master import AccountType
 from app.repositories.master_repository import AccountTypeRepository
 from app.schemas.master import AccountTypeCreate, AccountTypeRead, AccountTypeUpdate
+from app.services._audit import audited
 
 
 class AccountTypeService:
@@ -31,6 +32,7 @@ class AccountTypeService:
             entities = repository.list_ordered(include_inactive=include_inactive)
             return tuple(self._to_read(entity) for entity in entities)
 
+    @audited("services.account_type", "口座種作成")
     def create_account_type(self, data: AccountTypeCreate) -> AccountTypeRead:
         """口座種を新規登録する。"""
         name = self._normalize_name(data.name)
@@ -51,6 +53,7 @@ class AccountTypeService:
         except IntegrityError as error:
             raise DuplicateMasterError("同じ名前の口座種が既に登録されています。") from error
 
+    @audited("services.account_type", "口座種更新", id_param="account_type_id")
     def update_account_type(
         self,
         account_type_id: int,
@@ -73,6 +76,7 @@ class AccountTypeService:
         except IntegrityError as error:
             raise DuplicateMasterError("同じ名前の口座種が既に登録されています。") from error
 
+    @audited("services.account_type", "口座種無効化", id_param="account_type_id")
     def deactivate_account_type(self, account_type_id: int) -> AccountTypeRead:
         """口座種を無効化する。"""
         with session_scope(self._session_factory) as session:
@@ -82,6 +86,7 @@ class AccountTypeService:
             repository.flush()
             return self._to_read(entity)
 
+    @audited("services.account_type", "口座種再有効化", id_param="account_type_id")
     def activate_account_type(self, account_type_id: int) -> AccountTypeRead:
         """口座種を再有効化する。"""
         with session_scope(self._session_factory) as session:

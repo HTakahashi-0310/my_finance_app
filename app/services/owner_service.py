@@ -12,6 +12,7 @@ from app.exceptions import DuplicateMasterError, EntityNotFoundError, Validation
 from app.models.master import Owner
 from app.repositories.master_repository import OwnerRepository
 from app.schemas.master import OwnerCreate, OwnerRead, OwnerUpdate
+from app.services._audit import audited
 
 
 class OwnerService:
@@ -31,6 +32,7 @@ class OwnerService:
             entities = repository.list_ordered(include_inactive=include_inactive)
             return tuple(self._to_read(entity) for entity in entities)
 
+    @audited("services.owner", "名義作成")
     def create_owner(self, data: OwnerCreate) -> OwnerRead:
         """名義を新規登録する。"""
         name = self._normalize_name(data.name)
@@ -51,6 +53,7 @@ class OwnerService:
         except IntegrityError as error:
             raise DuplicateMasterError("同じ名前の名義が既に登録されています。") from error
 
+    @audited("services.owner", "名義更新", id_param="owner_id")
     def update_owner(self, owner_id: int, data: OwnerUpdate) -> OwnerRead:
         """既存の名義を更新する。"""
         name = self._normalize_name(data.name)
@@ -69,6 +72,7 @@ class OwnerService:
         except IntegrityError as error:
             raise DuplicateMasterError("同じ名前の名義が既に登録されています。") from error
 
+    @audited("services.owner", "名義無効化", id_param="owner_id")
     def deactivate_owner(self, owner_id: int) -> OwnerRead:
         """名義を無効化する。"""
         with session_scope(self._session_factory) as session:
@@ -78,6 +82,7 @@ class OwnerService:
             repository.flush()
             return self._to_read(entity)
 
+    @audited("services.owner", "名義再有効化", id_param="owner_id")
     def activate_owner(self, owner_id: int) -> OwnerRead:
         """名義を再有効化する。"""
         with session_scope(self._session_factory) as session:

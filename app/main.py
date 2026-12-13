@@ -5,7 +5,10 @@ from __future__ import annotations
 from nicegui import app, ui
 
 from app import __version__
+from app.config import settings
+from app.database import engine
 from app.logger import get_logger, setup_logging, shutdown_logging
+from app.migration_status import get_migration_status
 from app.views.accounts import register_account_page
 from app.views.bulk_edit import register_bulk_edit_page
 from app.views.csv_import import register_csv_import_page
@@ -26,6 +29,29 @@ logger = get_logger("app.main")
 
 def _on_startup() -> None:
     logger.info("アプリを起動しました (version=%s)", __version__)
+    _log_migration_status()
+
+
+def _log_migration_status() -> None:
+    """DBの適用済みリビジョンを記録する。run.bat の alembic upgrade が未実行なら警告する。"""
+    try:
+        status = get_migration_status(engine)
+    except Exception as error:
+        logger.error("DBのマイグレーション状態を確認できません: reason=%s", type(error).__name__)
+        return
+    if status.is_up_to_date:
+        logger.info(
+            "DBマイグレーション: 最新です db_file=%s revision=%s",
+            settings.database_path.name,
+            status.current,
+        )
+    else:
+        logger.warning(
+            "DBマイグレーション: 最新ではありません db_file=%s current=%s head=%s",
+            settings.database_path.name,
+            status.current,
+            status.head,
+        )
 
 
 def _on_shutdown() -> None:

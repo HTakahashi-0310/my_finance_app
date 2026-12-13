@@ -22,6 +22,7 @@ from app.schemas.account import (
     AccountRead,
     AccountUpdate,
 )
+from app.services._audit import audited
 from app.services._errors import translate_integrity_error
 from app.services._money import normalize_money
 
@@ -54,6 +55,7 @@ class AccountService:
         with session_scope(self._session_factory) as session:
             return AccountRepository(session).count_transactions_by_account()
 
+    @audited("services.account", "口座作成", log_success=False)
     def create_account(self, data: AccountCreate) -> AccountRead:
         """口座を新規登録する。口座種・名義は有効なものだけ許可する。"""
         name = self._normalize_name(data.name)
@@ -81,6 +83,7 @@ class AccountService:
         get_logger("services.account").info("口座を作成しました: account_id=%s", result.id)
         return result
 
+    @audited("services.account", "口座更新", id_param="account_id", log_success=False)
     def update_account(self, account_id: int, data: AccountUpdate) -> AccountRead:
         """口座を更新する。無効な口座でも編集できる。
 
@@ -119,6 +122,7 @@ class AccountService:
         """口座を再有効化する。"""
         return self._set_active(account_id, active=True)
 
+    @audited("services.account", "口座の有効状態変更", id_param="account_id", log_success=False)
     def _set_active(self, account_id: int, *, active: bool) -> AccountRead:
         with session_scope(self._session_factory) as session:
             repository = AccountRepository(session)
@@ -137,6 +141,7 @@ class AccountService:
         )
         return result
 
+    @audited("services.account", "残高手動更新", id_param="data.account_id", log_success=False)
     def update_balance(self, data: AccountBalanceUpdate) -> AccountBalanceUpdateResult:
         """残高を手動で更新する。無効な口座は ValidationError で拒否する。
 

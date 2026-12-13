@@ -6,8 +6,8 @@ from collections.abc import Callable
 
 from nicegui import ui
 
+from app.components.notification import report_exception
 from app.database import SessionLocal
-from app.exceptions import ApplicationError
 from app.layout import app_layout
 from app.schemas.master import AccountTypeCreate, AccountTypeRead, AccountTypeUpdate
 from app.services.account_type_service import AccountTypeService
@@ -24,9 +24,6 @@ def register_account_type_page() -> None:
     def account_type_page() -> None:
         service = AccountTypeService(SessionLocal)
         include_inactive = {"value": False}
-
-        def notify_error(error: ApplicationError) -> None:
-            ui.notify(str(error), type="negative", position="top")
 
         def display_order_value(value: float | int | None) -> int:
             if value is None:
@@ -80,8 +77,8 @@ def register_account_type_page() -> None:
                                 ),
                             )
                             message = "口座種を更新しました。"
-                    except ApplicationError as error:
-                        notify_error(error)
+                    except Exception as error:
+                        report_exception(error, "口座種管理", position="top")
                         return
                     dialog.close()
                     ui.notify(message, type="positive", position="top")
@@ -113,8 +110,8 @@ def register_account_type_page() -> None:
                             else service.deactivate_account_type
                         )
                         operation(entity.id)
-                    except ApplicationError as error:
-                        notify_error(error)
+                    except Exception as error:
+                        report_exception(error, "口座種管理", position="top")
                         return
                     dialog.close()
                     ui.notify(
@@ -134,8 +131,8 @@ def register_account_type_page() -> None:
         def account_type_list() -> None:
             try:
                 items = service.list_account_types(include_inactive=include_inactive["value"])
-            except ApplicationError as error:
-                notify_error(error)
+            except Exception as error:
+                report_exception(error, "口座種管理", position="top")
                 ui.label("口座種を取得できませんでした。").classes("text-sm text-red-700")
                 return
 

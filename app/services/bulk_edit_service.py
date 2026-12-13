@@ -161,13 +161,22 @@ class BulkEditService:
                 if import_context is not None:
                     _record_import(session, import_context, new_count)
         except IntegrityError as error:
-            if import_context is not None:
-                _log_import_failure(account_id, new_count, import_context, "IntegrityError")
+            self._log_save_failure(account_id, new_count, import_context, "IntegrityError")
             raise translate_integrity_error(error) from error
         except Exception as error:
-            if import_context is not None:
-                _log_import_failure(account_id, new_count, import_context, type(error).__name__)
+            self._log_save_failure(account_id, new_count, import_context, type(error).__name__)
             raise
+        if import_context is not None:
+            get_logger("services.bulk_edit").info(
+                "CSV取込を完了しました: account_id=%s csv_format_id=%s import=%s skip=%s "
+                "error=%s update_balance=%s",
+                account_id,
+                import_context.csv_format_id,
+                new_count,
+                import_context.skip_count,
+                import_context.error_count,
+                import_context.update_balance,
+            )
         get_logger("services.bulk_edit").info(
             "一括編集を保存しました: account_id=%s new=%s changed=%s deleted=%s",
             account_id,
@@ -182,6 +191,18 @@ class BulkEditService:
             changed_count=changed_count,
             deleted_count=deleted_count,
         )
+
+    @staticmethod
+    def _log_save_failure(
+        account_id: int, new_count: int, import_context: ImportContext | None, reason: str
+    ) -> None:
+        """保存失敗を理由の種別だけで記録する(入力内容・例外メッセージは出さない)。"""
+        if import_context is not None:
+            _log_import_failure(account_id, new_count, import_context, reason)
+        else:
+            get_logger("services.bulk_edit").warning(
+                "一括編集の保存に失敗しました: account_id=%s reason=%s", account_id, reason
+            )
 
     def _validate_in_session(
         self, session: Session, account_id: int, rows: Sequence[BulkRowDraft]
